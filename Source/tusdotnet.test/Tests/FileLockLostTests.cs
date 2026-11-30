@@ -77,7 +77,7 @@ namespace tusdotnet.test.Tests
             var store = Substitute.For<ITusStore>().WithExistingFile("testfile", 10, 5);
             store
                 .AppendDataAsync("testfile", Arg.Any<Stream>(), Arg.Any<CancellationToken>())
-                .ThrowsAsync(
+                .ThrowsForAnyArgs(
                     new TusUploadConflictException("Upload was modified by another request")
                 );
 
@@ -221,12 +221,14 @@ namespace tusdotnet.test.Tests
             var store = Substitute.For<ITusStore>().WithExistingFile("testfile", 10, 5);
             store
                 .AppendDataAsync("testfile", Arg.Any<Stream>(), Arg.Any<CancellationToken>())
-                .ThrowsAsync(new OperationCanceledException());
+                .ThrowsForAnyArgs(new OperationCanceledException());
 
             using var server = CreateServer(store, lockProvider);
 
             // The lock is still held, so the exception is not a lost lock and propagates as before.
-            await Should.ThrowAsync<OperationCanceledException>(() => SendPatch(server));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                await SendPatch(server)
+            );
         }
 
         [Fact]
@@ -238,7 +240,7 @@ namespace tusdotnet.test.Tests
                     .WithExistingFile("testfile", 10, 5);
             store
                 .DeleteFileAsync("testfile", Arg.Any<CancellationToken>())
-                .ThrowsAsync(
+                .ThrowsForAnyArgs(
                     new TusUploadConflictException("Upload was modified by another request")
                 );
 
