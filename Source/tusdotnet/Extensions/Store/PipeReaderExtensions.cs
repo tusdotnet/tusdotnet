@@ -20,7 +20,12 @@ namespace tusdotnet.Extensions.Store
         /// <returns>Information about the Upload-Checksum header or null</returns>
         public static ChecksumInfo GetUploadChecksumInfo(this PipeReader pipeReader)
         {
-            return pipeReader is ChecksumAwarePipeReader checksumAwarePipeReader
+            var checksumAwarePipeReader = DecoratorHelper.FindOfType<
+                PipeReader,
+                ChecksumAwarePipeReader
+            >(pipeReader);
+
+            return checksumAwarePipeReader is not null
                 ? new() { Algorithm = checksumAwarePipeReader.Checksum.Algorithm }
                 : null;
         }
@@ -45,13 +50,13 @@ namespace tusdotnet.Extensions.Store
         /// <returns>The token that is cancelled when the file lock is lost, or <see cref="CancellationToken.None"/></returns>
         public static CancellationToken GetFileLockLostToken(this PipeReader pipeReader)
         {
-            // The checksum wrapper is the only one the factory puts outside the lock-lost guard.
-            var reader = pipeReader is ChecksumAwarePipeReader checksumReader
-                ? checksumReader.InnerReader
-                : pipeReader;
+            var lockLostReader = DecoratorHelper.FindOfType<
+                PipeReader,
+                FileLockLostGuardedPipeReader
+            >(pipeReader);
 
-            return reader is FileLockLostGuardedPipeReader guard
-                ? guard.LockLostToken
+            return lockLostReader is not null
+                ? lockLostReader.LockLostToken
                 : CancellationToken.None;
         }
     }

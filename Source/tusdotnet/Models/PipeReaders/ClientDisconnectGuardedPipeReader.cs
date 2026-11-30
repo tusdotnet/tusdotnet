@@ -9,7 +9,7 @@ using tusdotnet.Helpers;
 
 namespace tusdotnet.Models.PipeReaders
 {
-    internal class ClientDisconnectGuardedPipeReader : PipeReader
+    internal class ClientDisconnectGuardedPipeReader : PipeReader, IDecorator<PipeReader>
     {
         // _unconsumedBuffer tracks the portion of the last ReadAsync buffer that the caller has not yet consumed
         // (i.e. not yet passed as the `consumed` argument to AdvanceTo).
@@ -49,6 +49,8 @@ namespace tusdotnet.Models.PipeReaders
             _backingReader = backingReader;
             _clientDisconnectGuard = clientDisconnectGuard;
         }
+
+        PipeReader IDecorator<PipeReader>.Decorated => _backingReader;
 
         public override void AdvanceTo(SequencePosition consumed)
         {

@@ -5,6 +5,7 @@ using tusdotnet.Constants;
 using tusdotnet.Extensions;
 using tusdotnet.Helpers;
 using tusdotnet.Models;
+using tusdotnet.Models.Streams;
 using tusdotnet.Validation;
 using tusdotnet.Validation.Requirements;
 #if pipelines

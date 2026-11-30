@@ -20,7 +20,9 @@ namespace tusdotnet.Extensions.Store
         /// <returns>Information about the Upload-Checksum header or null</returns>
         public static ChecksumInfo? GetUploadChecksumInfo(this Stream stream)
         {
-            return stream is ChecksumAwareStream checksumStream
+            var checksumStream = DecoratorHelper.FindOfType<Stream, ChecksumAwareStream>(stream);
+
+            return checksumStream is not null
                 ? new() { Algorithm = checksumStream.Checksum.Algorithm }
                 : null;
         }
@@ -45,13 +47,13 @@ namespace tusdotnet.Extensions.Store
         /// <returns>The token that is cancelled when the file lock is lost, or <see cref="CancellationToken.None"/></returns>
         public static CancellationToken GetFileLockLostToken(this Stream stream)
         {
-            // The checksum wrapper is the only one the factory puts outside the lock-lost guard.
-            var inner = stream is ChecksumAwareStream checksumStream
-                ? checksumStream.InnerStream
-                : stream;
+            var lockLostStream = DecoratorHelper.FindOfType<
+                Stream,
+                FileLockLostGuardedReadOnlyStream
+            >(stream);
 
-            return inner is FileLockLostGuardedReadOnlyStream guard
-                ? guard.LockLostToken
+            return lockLostStream is not null
+                ? lockLostStream.LockLostToken
                 : CancellationToken.None;
         }
     }

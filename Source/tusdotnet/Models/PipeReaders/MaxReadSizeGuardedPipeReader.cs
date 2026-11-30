@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace tusdotnet.Models.PipeReaders
 {
-    internal class MaxReadSizeGuardedPipeReader : PipeReader
+    internal class MaxReadSizeGuardedPipeReader : PipeReader, IDecorator<PipeReader>
     {
         private readonly PipeReader _backingReader;
         private long _totalCommittedBytes;
@@ -27,6 +27,8 @@ namespace tusdotnet.Models.PipeReaders
             _maxSizeToRead = maxSizeToRead;
             _sizeSource = sizeSource;
         }
+
+        PipeReader IDecorator<PipeReader>.Decorated => _backingReader;
 
         public override void AdvanceTo(SequencePosition consumed)
         {

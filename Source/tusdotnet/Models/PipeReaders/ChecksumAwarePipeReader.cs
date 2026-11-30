@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace tusdotnet.Models.PipeReaders
 {
-    internal class ChecksumAwarePipeReader : PipeReader
+    internal class ChecksumAwarePipeReader : PipeReader, IDecorator<PipeReader>
     {
         private readonly PipeReader _backingReader;
 
@@ -19,7 +19,7 @@ namespace tusdotnet.Models.PipeReaders
 
         public Checksum Checksum { get; }
 
-        public PipeReader InnerReader => _backingReader;
+        PipeReader IDecorator<PipeReader>.Decorated => _backingReader;
 
         public override void AdvanceTo(SequencePosition consumed)
         {

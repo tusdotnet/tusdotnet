@@ -3,7 +3,7 @@ using System.IO;
 
 namespace tusdotnet.Models
 {
-    internal abstract class ReadOnlyStream : Stream
+    internal abstract class ReadOnlyStream : Stream, IDecorator<Stream>
     {
         protected Stream BackingStream { get; }
 
@@ -11,6 +11,8 @@ namespace tusdotnet.Models
         {
             BackingStream = backingStream;
         }
+
+        Stream IDecorator<Stream>.Decorated => BackingStream;
 
         public override bool CanRead => BackingStream.CanRead;
 

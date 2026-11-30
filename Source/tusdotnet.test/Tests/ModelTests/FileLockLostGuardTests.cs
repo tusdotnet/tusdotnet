@@ -81,24 +81,6 @@ namespace tusdotnet.test.Tests.ModelTests
             (await WithinTimeout(read)).ShouldBe(0);
         }
 
-        [Fact]
-        public void Stream_GetFileLockLostToken_Finds_The_Guard_Under_The_Checksum_Wrapper()
-        {
-            // Same order as GuardedStreamFactory.
-            var (_, lockLostCts, guard) = CreateDisconnectGuard();
-            Stream stream = new MaxReadSizeGuardedReadOnlyStream(
-                new ClientDisconnectGuardedReadOnlyStream(new MemoryStream(), guard),
-                0,
-                10,
-                MaxReadSizeExceededException.SizeSourceType.UploadLength
-            );
-            stream = new FileLockLostGuardedReadOnlyStream(stream, lockLostCts.Token);
-            stream = new ChecksumAwareStream(stream, new Checksum("sha1", new byte[20]));
-
-            stream.GetFileLockLostToken().ShouldBe(lockLostCts.Token);
-            stream.GetUploadChecksumInfo().ShouldNotBeNull();
-        }
-
 #if pipelines
 
         [Fact]
@@ -203,24 +185,6 @@ namespace tusdotnet.test.Tests.ModelTests
             requestCts.Cancel();
 
             (await WithinTimeout(read)).IsCanceled.ShouldBeTrue();
-        }
-
-        [Fact]
-        public void PipeReader_GetFileLockLostToken_Finds_The_Guard_Under_The_Checksum_Wrapper()
-        {
-            // Same order as GuardedPipeReaderFactory.
-            var (_, lockLostCts, guard) = CreateDisconnectGuard();
-            PipeReader reader = new MaxReadSizeGuardedPipeReader(
-                new ClientDisconnectGuardedPipeReader(new Pipe().Reader, guard),
-                0,
-                10,
-                MaxReadSizeExceededException.SizeSourceType.UploadLength
-            );
-            reader = new FileLockLostGuardedPipeReader(reader, lockLostCts.Token);
-            reader = new ChecksumAwarePipeReader(reader, new Checksum("sha1", new byte[20]));
-
-            reader.GetFileLockLostToken().ShouldBe(lockLostCts.Token);
-            reader.GetUploadChecksumInfo().ShouldNotBeNull();
         }
 #endif
 

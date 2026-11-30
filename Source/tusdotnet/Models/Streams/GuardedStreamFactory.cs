@@ -2,10 +2,8 @@
 using System.Threading.Tasks;
 using tusdotnet.Adapters;
 using tusdotnet.Extensions.Internal;
-using tusdotnet.Models;
-using tusdotnet.Models.Streams;
 
-namespace tusdotnet.IntentHandlers
+namespace tusdotnet.Models.Streams
 {
     internal static class GuardedStreamFactory
     {
@@ -17,16 +15,14 @@ namespace tusdotnet.IntentHandlers
             );
 
             guardedStream = await WrapWithMaxSize(guardedStream, context);
-            guardedStream = WrapWithFileLockLost(guardedStream, context);
             guardedStream = WrapWithChecksumInfo(guardedStream, context);
+            guardedStream = WrapWithFileLockLost(guardedStream, context);
 
             return guardedStream;
         }
 
         private static Stream WrapWithFileLockLost(Stream stream, ContextAdapter context)
         {
-            // Only the checksum wrapper may sit outside this guard. GetFileLockLostToken() looks through that one
-            // wrapper and no other, because GetUploadChecksumInfo() needs the checksum wrapper outermost.
             return context.FileLockLostToken.CanBeCanceled
                 ? new FileLockLostGuardedReadOnlyStream(stream, context.FileLockLostToken)
                 : stream;

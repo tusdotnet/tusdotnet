@@ -12,7 +12,7 @@ namespace tusdotnet.Models.PipeReaders
     /// still stops writing. It cannot undo data the store wrote before the lock was lost. A store that must reject
     /// that data uses a conditional write against the storage.
     /// </summary>
-    internal class FileLockLostGuardedPipeReader : PipeReader
+    internal class FileLockLostGuardedPipeReader : PipeReader, IDecorator<PipeReader>
     {
         private readonly PipeReader _backingReader;
 
@@ -26,6 +26,8 @@ namespace tusdotnet.Models.PipeReaders
         }
 
         public CancellationToken LockLostToken { get; }
+
+        PipeReader IDecorator<PipeReader>.Decorated => _backingReader;
 
         // A store that commits after AdvanceTo on the last read would otherwise not notice a lock lost after that
         // read returned.
