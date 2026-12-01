@@ -321,14 +321,11 @@ namespace tusdotnet.test.Tests
             >();
             store
                 .WithExistingFile(fileId, null)
-                .WithAppendDataCallback(
-                    fileId,
-                    _ =>
-                    {
-                        uploadOffset++;
-                        return Task.FromResult(1L);
-                    }
-                ); // Each request writes one byte.
+                .WithAppendDataCallback(fileId, _ =>
+                {
+                    uploadOffset++;
+                    return Task.FromResult(1L);
+                }); // Each request writes one byte.
 
             store
                 .GetUploadOffsetAsync(fileId, Arg.Any<CancellationToken>())

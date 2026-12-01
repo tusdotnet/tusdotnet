@@ -13,28 +13,22 @@ namespace tusdotnet.Runners.Events
 
         internal override Task<ResultType> Authorize()
         {
-            return EventHelper.Validate<AuthorizeContext>(
-                Context,
-                ctx =>
-                {
-                    ctx.Intent = IntentType.CreateFile;
-                }
-            );
+            return EventHelper.Validate<AuthorizeContext>(Context, ctx =>
+            {
+                ctx.Intent = IntentType.CreateFile;
+            });
         }
 
         internal override async Task NotifyAfterAction()
         {
-            await EventHelper.Notify<CreateCompleteContext>(
-                Context,
-                ctx =>
-                {
-                    ctx.FileId = Context.FileId;
-                    ctx.FileConcatenation = null;
-                    ctx.Metadata = Context.ParsedRequest.Metadata;
-                    ctx.UploadLength = Context.Request.Headers.UploadLength;
-                    ctx.Context = Context;
-                }
-            );
+            await EventHelper.Notify<CreateCompleteContext>(Context, ctx =>
+            {
+                ctx.FileId = Context.FileId;
+                ctx.FileConcatenation = null;
+                ctx.Metadata = Context.ParsedRequest.Metadata;
+                ctx.UploadLength = Context.Request.Headers.UploadLength;
+                ctx.Context = Context;
+            });
 
             var isEmptyFile = Context.Request.Headers.UploadLength == 0;
 
@@ -48,14 +42,11 @@ namespace tusdotnet.Runners.Events
 
         internal override Task<ResultType> ValidateBeforeAction()
         {
-            return EventHelper.Validate<BeforeCreateContext>(
-                Context,
-                ctx =>
-                {
-                    ctx.Metadata = Context.ParsedRequest.Metadata;
-                    ctx.UploadLength = Context.Request.Headers.UploadLength;
-                }
-            );
+            return EventHelper.Validate<BeforeCreateContext>(Context, ctx =>
+            {
+                ctx.Metadata = Context.ParsedRequest.Metadata;
+                ctx.UploadLength = Context.Request.Headers.UploadLength;
+            });
         }
     }
 }

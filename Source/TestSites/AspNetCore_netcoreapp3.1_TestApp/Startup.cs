@@ -39,14 +39,12 @@ namespace AspNetCore_netcoreapp3._1_TestApp
         public void ConfigureServices(IServiceCollection services)
         {
             services.AddCors(a =>
-                a.AddPolicy(
-                    "DefaultCorsPolicy",
-                    builder =>
-                        builder
-                            .WithHeaders(CorsHelper.GetAllowedHeaders())
-                            .WithMethods(CorsHelper.GetAllowedMethods())
-                            .AllowAnyOrigin()
-                            .WithExposedHeaders(CorsHelper.GetExposedHeaders())
+                a.AddPolicy("DefaultCorsPolicy", builder =>
+                    builder
+                        .WithHeaders(CorsHelper.GetAllowedHeaders())
+                        .WithMethods(CorsHelper.GetAllowedMethods())
+                        .AllowAnyOrigin()
+                        .WithExposedHeaders(CorsHelper.GetExposedHeaders())
                 )
             );
             services.AddSingleton(CreateTusConfigurationForCleanupService());

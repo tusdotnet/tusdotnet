@@ -55,35 +55,32 @@ namespace tusdotnet.test.Extensions
             string fileId
         )
         {
-            return store.WithAppendDataCallback(
-                fileId,
-                async ci =>
+            return store.WithAppendDataCallback(fileId, async ci =>
+            {
+                var stream = ci.Args().FirstOrDefault(f => f is Stream);
+                if (stream is Stream s)
                 {
-                    var stream = ci.Args().FirstOrDefault(f => f is Stream);
-                    if (stream is Stream s)
+                    var read = 0;
+                    var totalBodySize = 0;
+                    do
                     {
-                        var read = 0;
-                        var totalBodySize = 0;
-                        do
-                        {
-                            read = await s.ReadAsync(new byte[100], 0, 100);
-                            totalBodySize += read;
-                        } while (read != 0);
+                        read = await s.ReadAsync(new byte[100], 0, 100);
+                        totalBodySize += read;
+                    } while (read != 0);
 
-                        return totalBodySize;
-                    }
+                    return totalBodySize;
+                }
 #if pipelines
 
-                    var pipeReader = ci.Args().First(f => f is System.IO.Pipelines.PipeReader);
-                    if (pipeReader is System.IO.Pipelines.PipeReader p)
-                    {
-                        await p.ReadAsync(default);
-                    }
+                var pipeReader = ci.Args().First(f => f is System.IO.Pipelines.PipeReader);
+                if (pipeReader is System.IO.Pipelines.PipeReader p)
+                {
+                    await p.ReadAsync(default);
+                }
 
 #endif
-                    return 1;
-                }
-            );
+                return 1;
+            });
         }
 
         internal static ITusStore WithAppendDataCallback(

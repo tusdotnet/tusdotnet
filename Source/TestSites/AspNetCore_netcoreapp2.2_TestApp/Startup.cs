@@ -35,14 +35,12 @@ namespace AspNetCore_netcoreapp2_2_TestApp
         public void ConfigureServices(IServiceCollection services)
         {
             services.AddCors(a =>
-                a.AddPolicy(
-                    "DefaultCorsPolicy",
-                    builder =>
-                        builder
-                            .WithHeaders(CorsHelper.GetAllowedHeaders())
-                            .WithMethods(CorsHelper.GetAllowedMethods())
-                            .AllowAnyOrigin()
-                            .WithExposedHeaders(CorsHelper.GetExposedHeaders())
+                a.AddPolicy("DefaultCorsPolicy", builder =>
+                    builder
+                        .WithHeaders(CorsHelper.GetAllowedHeaders())
+                        .WithMethods(CorsHelper.GetAllowedMethods())
+                        .AllowAnyOrigin()
+                        .WithExposedHeaders(CorsHelper.GetExposedHeaders())
                 )
             );
             services.AddSingleton(CreateTusConfiguration);

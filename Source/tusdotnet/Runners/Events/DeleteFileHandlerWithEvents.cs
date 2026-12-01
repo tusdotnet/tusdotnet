@@ -13,13 +13,10 @@ namespace tusdotnet.Runners.Events
 
         internal override Task<ResultType> Authorize()
         {
-            return EventHelper.Validate<AuthorizeContext>(
-                Context,
-                ctx =>
-                {
-                    ctx.Intent = IntentType.DeleteFile;
-                }
-            );
+            return EventHelper.Validate<AuthorizeContext>(Context, ctx =>
+            {
+                ctx.Intent = IntentType.DeleteFile;
+            });
         }
 
         internal override Task NotifyAfterAction()

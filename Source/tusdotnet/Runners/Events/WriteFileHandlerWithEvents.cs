@@ -15,20 +15,16 @@ namespace tusdotnet.Runners.Events
 
         internal override Task<ResultType> Authorize()
         {
-            return EventHelper.Validate<AuthorizeContext>(
-                Context,
-                ctx =>
-                {
-                    ctx.Intent = IntentType.WriteFile;
-                    ctx.FileConcatenation = Context.ParsedRequest?.UploadConcat?.Type;
-                }
-            );
+            return EventHelper.Validate<AuthorizeContext>(Context, ctx =>
+            {
+                ctx.Intent = IntentType.WriteFile;
+                ctx.FileConcatenation = Context.ParsedRequest?.UploadConcat?.Type;
+            });
         }
 
         internal override async Task NotifyAfterAction()
         {
-            var offset =
-                TypedIntentHandler.NewUploadOffset
+            var offset = TypedIntentHandler.NewUploadOffset
                 ?? await Context.StoreAdapter.GetUploadOffsetAsync(
                     Context.FileId,
                     CancellationToken.None
@@ -56,13 +52,10 @@ namespace tusdotnet.Runners.Events
 
         internal override Task<ResultType> ValidateBeforeAction()
         {
-            return EventHelper.Validate<BeforeWriteContext>(
-                Context,
-                ctx =>
-                {
-                    ctx.UploadOffset = Context.Request.Headers.UploadOffset;
-                }
-            );
+            return EventHelper.Validate<BeforeWriteContext>(Context, ctx =>
+            {
+                ctx.UploadOffset = Context.Request.Headers.UploadOffset;
+            });
         }
     }
 }

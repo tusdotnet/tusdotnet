@@ -25,14 +25,12 @@ builder.Services.AddSingleton(services => CreateTusConfigurationForCleanupServic
 builder.Services.AddHostedService<ExpiredFilesCleanupService>();
 
 builder.Services.AddCors(a =>
-    a.AddPolicy(
-        "DefaultCorsPolicy",
-        builder =>
-            builder
-                .WithHeaders(CorsHelper.GetAllowedHeaders())
-                .WithMethods(CorsHelper.GetAllowedMethods())
-                .AllowAnyOrigin()
-                .WithExposedHeaders(CorsHelper.GetExposedHeaders())
+    a.AddPolicy("DefaultCorsPolicy", builder =>
+        builder
+            .WithHeaders(CorsHelper.GetAllowedHeaders())
+            .WithMethods(CorsHelper.GetAllowedMethods())
+            .AllowAnyOrigin()
+            .WithExposedHeaders(CorsHelper.GetExposedHeaders())
     )
 );
 
@@ -64,14 +62,11 @@ static void AddAuthorization(WebApplicationBuilder builder)
     );
     builder.Services.AddAuthorization(configure =>
     {
-        configure.AddPolicy(
-            "BasicAuthentication",
-            policy =>
-            {
-                policy.AddAuthenticationSchemes("BasicAuthentication");
-                policy.RequireAuthenticatedUser();
-            }
-        );
+        configure.AddPolicy("BasicAuthentication", policy =>
+        {
+            policy.AddAuthenticationSchemes("BasicAuthentication");
+            policy.RequireAuthenticatedUser();
+        });
 
         configure.DefaultPolicy = configure.GetPolicy("BasicAuthentication")!;
     });
