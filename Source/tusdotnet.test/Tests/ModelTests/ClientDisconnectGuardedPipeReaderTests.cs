@@ -3,13 +3,17 @@
 using Shouldly;
 using System;
 using System.Buffers;
+using System.Collections.Generic;
+using System.IO;
 using System.IO.Pipelines;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using tusdotnet.Helpers;
+using tusdotnet.Models;
 using tusdotnet.Models.PipeReaders;
+using tusdotnet.test.Data;
 using Xunit;
 
 namespace tusdotnet.test.Tests.ModelTests
@@ -39,6 +43,32 @@ namespace tusdotnet.test.Tests.ModelTests
             var guard = new ClientDisconnectGuardWithTimeout(TimeSpan.FromSeconds(60), cts.Token);
             var guardedReader = new ClientDisconnectGuardedPipeReader(backingReader, guard);
             return (guardedReader, cts);
+        }
+
+        private static async Task<ReadResult> NextReadAsync(
+            ClientDisconnectGuardedPipeReader reader,
+            bool useTryRead,
+            CancellationToken ct
+        )
+        {
+            if (!useTryRead)
+            {
+                return await reader.ReadAsync(ct);
+            }
+
+            reader.TryRead(out var result).ShouldBeTrue();
+            return result;
+        }
+
+        private static byte[] ReadAll(ReadOnlySequence<byte> sequence)
+        {
+            var bytes = new List<byte>();
+            foreach (var memory in sequence)
+            {
+                bytes.AddRange(memory.ToArray());
+            }
+
+            return bytes.ToArray();
         }
 
         [Fact]
@@ -208,12 +238,12 @@ namespace tusdotnet.test.Tests.ModelTests
         public async Task TryRead_Returns_False_When_No_Data_And_Not_Disconnected()
         {
             var pipe = new Pipe();
-            var (guardedReader, cts) = CreateGuardedReader(pipe.Reader);
+            var (guardedReader, _) = CreateGuardedReader(pipe.Reader);
 
             var hasData = guardedReader.TryRead(out var result);
 
             hasData.ShouldBeFalse();
-            result.ShouldBe(default(ReadResult));
+            result.ShouldBe(default);
 
             await pipe.Writer.CompleteAsync();
             await guardedReader.CompleteAsync();
@@ -297,10 +327,266 @@ namespace tusdotnet.test.Tests.ModelTests
             fallbackResult.IsCanceled.ShouldBeTrue();
             fallbackResult.Buffer.IsEmpty.ShouldBeFalse();
 
-            var exception = await Record.ExceptionAsync(async () =>
-                await guardedReader.CompleteAsync()
+            await guardedReader.CompleteAsync();
+        }
+
+        [Theory]
+        [InlineData(ClientDisconnectKind.IOException)]
+        [InlineData(ClientDisconnectKind.DerivedIOException)]
+        public async Task ReadAsync_Treats_Transport_Errors_As_Disconnect_Without_A_Cancelled_Token(
+            ClientDisconnectKind kind
+        )
+        {
+            var (guardedReader, cts) = CreateGuardedReader(
+                new ThrowingPipeReader(
+                    readException: ClientDisconnectTestHelpers.CreateException(kind)
+                )
             );
-            exception.ShouldBeNull();
+
+            var result = await guardedReader.ReadAsync(cts.Token);
+
+            result.IsCanceled.ShouldBeTrue();
+        }
+
+        [Theory]
+        [InlineData(ClientDisconnectKind.IOException)]
+        [InlineData(ClientDisconnectKind.DerivedIOException)]
+        public void TryRead_Treats_Transport_Errors_As_Disconnect_Without_A_Cancelled_Token(
+            ClientDisconnectKind kind
+        )
+        {
+            var backingReader = new ThrowingPipeReader(
+                tryReadException: ClientDisconnectTestHelpers.CreateException(kind)
+            );
+            var (guardedReader, _) = CreateGuardedReader(backingReader);
+
+            guardedReader.TryRead(out ReadResult result).ShouldBeTrue();
+
+            result.IsCanceled.ShouldBeTrue();
+        }
+
+        [Theory]
+        [InlineData(ClientDisconnectKind.IOException)]
+        [InlineData(ClientDisconnectKind.DerivedIOException)]
+        public void Complete_Does_Not_Throw_When_The_Backing_Reader_Throws_A_Transport_Exception(
+            ClientDisconnectKind kind
+        )
+        {
+            // This is teardown: the body is finished and the client is already gone. There is no
+            // data to rescue and nobody to report to, so the exception must not become an
+            // application error nor bubble out of the store's AppendDataAsync.
+            var backingReader = new ThrowingPipeReader(
+                completeException: ClientDisconnectTestHelpers.CreateException(kind)
+            );
+            var (guardedReader, _) = CreateGuardedReader(backingReader);
+
+            guardedReader.Complete();
+        }
+
+        [Theory]
+        [InlineData(false, 4, "EF")]
+        [InlineData(true, 2, "CDEF")]
+        [InlineData(false, 6, "")]
+        public async Task Fallback_Buffer_Survives_A_Recycled_Segment(
+            bool useTryRead,
+            int consumed,
+            string expected
+        )
+        {
+            var data = Encoding.UTF8.GetBytes("ABCDEF");
+            var segment = new RecyclableSegment(data);
+            var buffer = new ReadOnlySequence<byte>(segment, 0, segment, data.Length);
+            var (reader, cts) = CreateGuardedReader(new ScriptedPipeReader(buffer));
+
+            var first = await NextReadAsync(reader, useTryRead, cts.Token);
+            reader.AdvanceTo(first.Buffer.GetPosition(consumed), first.Buffer.End);
+
+            segment.Recycle();
+            cts.Cancel();
+
+            var fallback = await NextReadAsync(reader, useTryRead, cts.Token);
+
+            fallback.IsCanceled.ShouldBeTrue();
+            ReadAll(fallback.Buffer).ShouldBe(Encoding.UTF8.GetBytes(expected));
+        }
+
+        [Fact]
+        public async Task ReadAsync_Fallback_Buffer_Does_Not_Reference_A_Recycled_Kestrel_Pipe_Segment()
+        {
+            // Same scenario, but using a real Pipe that is completed the way Kestrel completes
+            // the request-body pipe on disconnect.
+            var pipe = new Pipe();
+            var (guardedReader, cts) = CreateGuardedReader(pipe.Reader);
+
+            var data = Encoding.UTF8.GetBytes("ABCDEF");
+            await pipe.Writer.WriteAsync(data);
+
+            var firstResult = await guardedReader.ReadAsync(cts.Token);
+            firstResult.Buffer.Length.ShouldBe(data.Length);
+
+            // Leave the last two bytes unconsumed, like the store does when a buffer does not
+            // cross its write-buffer threshold: AdvanceTo(start, end).
+            guardedReader.AdvanceTo(firstResult.Buffer.GetPosition(4), firstResult.Buffer.End);
+
+            // Kestrel owns the pipe: on disconnect it completes both sides and the pipe returns
+            // its segments to the pool, resetting their memory.
+            await pipe.Writer.CompleteAsync(
+                new IOException("The client reset the request stream.")
+            );
+            pipe.Reader.Complete();
+
+            cts.Cancel();
+
+            var fallbackResult = await guardedReader.ReadAsync(cts.Token);
+
+            fallbackResult.IsCanceled.ShouldBeTrue();
+
+            fallbackResult.Buffer.ToArray().ShouldBe(Encoding.UTF8.GetBytes("EF"));
+        }
+
+        /// <summary>
+        /// A pipe reader that throws a configurable exception from ReadAsync, TryRead and/or
+        /// Complete. It is used instead of NSubstitute as ValueTask-returning members are awkward
+        /// to fake and because a real class makes the intent of each test explicit.
+        /// </summary>
+        private sealed class ThrowingPipeReader : PipeReader
+        {
+            private readonly Exception _readException;
+            private readonly Exception _tryReadException;
+            private readonly Exception _completeException;
+
+            internal ThrowingPipeReader(
+                Exception readException = null,
+                Exception tryReadException = null,
+                Exception completeException = null
+            )
+            {
+                _readException = readException;
+                _tryReadException = tryReadException;
+                _completeException = completeException;
+            }
+
+            public override ValueTask<ReadResult> ReadAsync(
+                CancellationToken cancellationToken = default
+            )
+            {
+                if (_readException != null)
+                {
+                    return new ValueTask<ReadResult>(
+                        Task.FromException<ReadResult>(_readException)
+                    );
+                }
+
+                return new ValueTask<ReadResult>(
+                    new ReadResult(
+                        ReadOnlySequence<byte>.Empty,
+                        isCanceled: false,
+                        isCompleted: true
+                    )
+                );
+            }
+
+            public override bool TryRead(out ReadResult result)
+            {
+                if (_tryReadException != null)
+                {
+                    throw _tryReadException;
+                }
+
+                result = new ReadResult(
+                    ReadOnlySequence<byte>.Empty,
+                    isCanceled: false,
+                    isCompleted: true
+                );
+                return true;
+            }
+
+            public override void AdvanceTo(SequencePosition consumed) { }
+
+            public override void AdvanceTo(SequencePosition consumed, SequencePosition examined) { }
+
+            public override void CancelPendingRead() { }
+
+            public override void Complete(Exception exception = null)
+            {
+                if (_completeException != null)
+                {
+                    throw _completeException;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Serves the given buffer on the first read, then throws a reset IOException on every
+        /// following read. AdvanceTo is accepted but does nothing so the test controls the
+        /// buffer's lifetime explicitly.
+        /// </summary>
+        private sealed class ScriptedPipeReader : PipeReader
+        {
+            private readonly ReadOnlySequence<byte> _buffer;
+            private int _readCount;
+
+            internal ScriptedPipeReader(ReadOnlySequence<byte> buffer)
+            {
+                _buffer = buffer;
+            }
+
+            public override ValueTask<ReadResult> ReadAsync(
+                CancellationToken cancellationToken = default
+            )
+            {
+                _readCount++;
+
+                if (_readCount == 1)
+                {
+                    return new ValueTask<ReadResult>(
+                        new ReadResult(_buffer, isCanceled: false, isCompleted: false)
+                    );
+                }
+
+                return new ValueTask<ReadResult>(
+                    Task.FromException<ReadResult>(
+                        new IOException("The client reset the request stream.")
+                    )
+                );
+            }
+
+            public override bool TryRead(out ReadResult result)
+            {
+                _readCount++;
+
+                if (_readCount == 1)
+                {
+                    result = new ReadResult(_buffer, isCanceled: false, isCompleted: false);
+                    return true;
+                }
+
+                throw new IOException("The client reset the request stream.");
+            }
+
+            public override void AdvanceTo(SequencePosition consumed) { }
+
+            public override void AdvanceTo(SequencePosition consumed, SequencePosition examined) { }
+
+            public override void CancelPendingRead() { }
+
+            public override void Complete(Exception exception = null) { }
+        }
+
+        /// <summary>
+        /// Stands in for a pooled pipe segment that Kestrel resets when it completes the pipe.
+        /// </summary>
+        private sealed class RecyclableSegment : ReadOnlySequenceSegment<byte>
+        {
+            internal RecyclableSegment(byte[] data)
+            {
+                Memory = data;
+            }
+
+            internal void Recycle()
+            {
+                Memory = ReadOnlyMemory<byte>.Empty;
+            }
         }
 
         /// <summary>
