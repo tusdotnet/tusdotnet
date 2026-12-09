@@ -39,3 +39,4 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyInformationalVersion("1.0.0.0")]
 [assembly: InternalsVisibleTo("tusdotnet.test")]
 [assembly: InternalsVisibleTo("tusdotnet.benchmark")]
+[assembly: InternalsVisibleTo("tusdotnet.integrationtests")]
