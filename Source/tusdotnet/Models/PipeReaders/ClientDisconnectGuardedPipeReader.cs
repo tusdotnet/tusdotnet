@@ -55,7 +55,7 @@ namespace tusdotnet.Models.PipeReaders
         {
             if (!_unconsumedBuffer.IsEmpty)
             {
-                _unconsumedBuffer = _unconsumedBuffer.Slice(consumed);
+                SetUnconsumed(_unconsumedBuffer.Slice(consumed));
             }
 
             _clientDisconnectGuard.Execute<(PipeReader reader, SequencePosition pos)>(
@@ -69,7 +69,7 @@ namespace tusdotnet.Models.PipeReaders
         {
             if (!_unconsumedBuffer.IsEmpty)
             {
-                _unconsumedBuffer = _unconsumedBuffer.Slice(consumed);
+                SetUnconsumed(_unconsumedBuffer.Slice(consumed));
             }
 
             _clientDisconnectGuard.Execute<(
@@ -111,14 +111,14 @@ namespace tusdotnet.Models.PipeReaders
                 state: this,
                 operation: static (self, ct) => self._backingReader.ReadAsync(ct),
                 getDefaultValue: static self => new ReadResult(
-                    UnconsumedOrEmpty(self),
+                    self._unconsumedBuffer,
                     isCanceled: true,
                     isCompleted: false
                 ),
                 guardedToken: cancellationToken
             );
 
-            _unconsumedBuffer = readResult.Buffer;
+            SetUnconsumed(readResult.Buffer);
 
             return readResult;
         }
@@ -142,11 +142,10 @@ namespace tusdotnet.Models.PipeReaders
             if (disconnected)
             {
                 result = new ReadResult(
-                    UnconsumedOrEmpty(this),
+                    _unconsumedBuffer,
                     isCanceled: true,
                     isCompleted: false
                 );
-                _unconsumedBuffer = result.Buffer;
                 return true;
             }
 
@@ -156,22 +155,17 @@ namespace tusdotnet.Models.PipeReaders
                 return false;
             }
 
-            _unconsumedBuffer = capturedResult.Buffer;
+            SetUnconsumed(capturedResult.Buffer);
             result = capturedResult;
             return true;
         }
 
-        private static ReadOnlySequence<byte> UnconsumedOrEmpty(
-            ClientDisconnectGuardedPipeReader self
-        )
+        // Keeps the invariant that _unconsumedBuffer is either a non-empty slice into the
+        // backing buffer or the canonical ReadOnlySequence<byte>.Empty. An empty slice still
+        // carries the old segment positions, which throw if sliced or advanced later.
+        private void SetUnconsumed(ReadOnlySequence<byte> buffer)
         {
-            // On disconnect the backing reader can return an empty slice of a segment that has
-            // already been consumed and recycled. The slice is IsEmpty but its positions are
-            // stale, so enumerating or advancing it throws. Return the canonical empty sequence in
-            // that case so callers can enumerate it safely.
-            return self._unconsumedBuffer.IsEmpty
-                ? ReadOnlySequence<byte>.Empty
-                : self._unconsumedBuffer;
+            _unconsumedBuffer = buffer.IsEmpty ? ReadOnlySequence<byte>.Empty : buffer;
         }
     }
 }

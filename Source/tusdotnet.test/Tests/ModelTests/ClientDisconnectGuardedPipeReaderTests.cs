@@ -98,6 +98,30 @@ namespace tusdotnet.test.Tests.ModelTests
         }
 
         [Fact]
+        public async Task ReadAsync_Returns_Canonical_Empty_When_Everything_Was_Consumed()
+        {
+            var pipe = new Pipe();
+            var (guardedReader, cts) = CreateGuardedReader(pipe.Reader);
+            await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("ABCDEF"));
+
+            var first = await guardedReader.ReadAsync(cts.Token);
+            guardedReader.AdvanceTo(first.Buffer.End);
+
+            cts.Cancel();
+            await pipe.Writer.CompleteAsync(new IOException("Connection reset by peer"));
+
+            var fallback = await guardedReader.ReadAsync(cts.Token);
+            fallback.IsCanceled.ShouldBeTrue();
+            fallback.Buffer.IsEmpty.ShouldBeTrue();
+            fallback.Buffer.ToArray().ShouldBeEmpty();
+
+            // The store's catch path calls AdvanceTo(default). With a canonical empty buffer
+            // this must not fail on stale positions.
+            guardedReader.AdvanceTo(default);
+            guardedReader.Complete();
+        }
+
+        [Fact]
         public async Task ReadAsync_Does_Not_Expose_Corrupted_Data_With_Pool_Churn_When_Disconnected()
         {
             var poisoningPool = new PoisoningMemoryPool();
