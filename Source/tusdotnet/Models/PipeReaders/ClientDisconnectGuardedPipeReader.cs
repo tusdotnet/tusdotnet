@@ -18,22 +18,30 @@ namespace tusdotnet.Models.PipeReaders
         // a read loop using the AdvanceTo(consumed: start, examined: end) pattern, the next
         // ReadAsync will throw and the backing PipeReader will never return the already-buffered
         // data. We therefore serve that data from here instead of returning an empty sequence.
+        // This is safe because Kestrel does not Complete() the request PipeReader when aborting a connection.
+        // It aborts the reader and completes the writer. The reader is completed later when request processing ends.
         //
-        // Disconnect handling:
-        // The buffer is a slice into the Pipe's MemoryPool<byte> segments. On disconnect the
-        // backing reader can hand back an empty slice (start == end) whose positions still point
-        // into a segment that has since been consumed/recycled. Such a slice is IsEmpty, but
-        // enumerating or advancing it throws ArgumentOutOfRangeException because the positions
-        // are stale. UnconsumedOrEmpty normalizes that case to the canonical
+        // The buffer is a slice into the Pipe's MemoryPool<byte> segments. The Pipe only reclaims
+        // segments once they are no longer needed by the reader and writer.
+        // Since we only advance our local sequence by the position supplied as `consumed`, and never
+        // advance the backing reader beyond what the caller explicitly consumed, the unconsumed data
+        // remains valid even after the disconnect.
+        //
+        // A disconnect can also cause the backing reader to return an empty slice (start == end)
+        // whose positions still point into a segment that has since been consumed or recycled.
+        // Such a slice is IsEmpty, but enumerating or advancing it can throw ArgumentOutOfRangeException
+        // because the positions are stale. UnconsumedOrEmpty normalizes this case to the canonical
         // ReadOnlySequence<byte>.Empty so callers can enumerate it safely.
         //
         // _unconsumedBuffer is a struct (ReadOnlySequence<byte>) that holds references into
-        // Kestrel's pipe buffers. The wrapper does not need to call Complete() itself; there is no
-        // memory leak from holding _unconsumedBuffer, as the struct is collected with this instance
-        // and holds no finalizer or unmanaged resources.
+        // Kestrel's pipe buffers. The wrapper does not own the underlying memory and does not
+        // need to call Complete() itself. Kestrel owns the pipe and completes it when request
+        // processing ends, allowing Pipe.CompletePipe() to eventually return the pooled segments.
+        // Holding the sequence does not introduce a memory leak; it contains no finalizer or
+        // independently owned unmanaged resources.
         //
         // Relevant runtime source:
-        //   Pipe.CompletePipe:  https://source.dot.net/#System.IO.Pipelines/System/IO/Pipelines/Pipe.cs,983
+        //   Pipe.CompletePipe: https://source.dot.net/#System.IO.Pipelines/System/IO/Pipelines/Pipe.cs,983
         //   Pipe.AdvanceReader: https://source.dot.net/#System.IO.Pipelines/System/IO/Pipelines/Pipe.cs,558
 
         private readonly PipeReader _backingReader;
@@ -141,11 +149,7 @@ namespace tusdotnet.Models.PipeReaders
 
             if (disconnected)
             {
-                result = new ReadResult(
-                    _unconsumedBuffer,
-                    isCanceled: true,
-                    isCompleted: false
-                );
+                result = new ReadResult(_unconsumedBuffer, isCanceled: true, isCompleted: false);
                 return true;
             }
 
