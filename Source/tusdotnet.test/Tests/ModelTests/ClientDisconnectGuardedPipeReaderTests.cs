@@ -44,6 +44,16 @@ namespace tusdotnet.test.Tests.ModelTests
             return (guardedReader, cts);
         }
 
+        private static ReadOnlySequence<byte> CreateEmptyStaleSequence(string value, int offset)
+        {
+            var data = Encoding.UTF8.GetBytes(value);
+            var segment = new RecyclableSegment(data);
+            var full = new ReadOnlySequence<byte>(segment, 0, segment, data.Length);
+            var empty = full.Slice(offset, 0);
+            segment.Recycle();
+            return empty;
+        }
+
         [Fact]
         public async Task ReadAsync_Returns_Unconsumed_Buffer_On_Disconnect_After_AdvanceToStartEnd()
         {
@@ -118,6 +128,42 @@ namespace tusdotnet.test.Tests.ModelTests
             // The store's catch path calls AdvanceTo(default). With a canonical empty buffer
             // this must not fail on stale positions.
             guardedReader.AdvanceTo(default);
+            guardedReader.Complete();
+        }
+
+        [Fact]
+        public async Task ReadAsync_Normalizes_An_Empty_Backing_Sequence()
+        {
+            var emptyButStale = CreateEmptyStaleSequence("ABCDEF", offset: 3);
+            var pipeReader = new EmptySequenceThenThrowingPipeReader(emptyButStale);
+            var (guardedReader, cts) = CreateGuardedReader(pipeReader);
+
+            var first = await guardedReader.ReadAsync(cts.Token);
+            first.Buffer.IsEmpty.ShouldBeTrue();
+
+            cts.Cancel();
+            var fallback = await guardedReader.ReadAsync(cts.Token);
+            fallback.IsCanceled.ShouldBeTrue();
+            fallback.Buffer.IsEmpty.ShouldBeTrue();
+            fallback.Buffer.ToArray().ShouldBeEmpty();
+            guardedReader.Complete();
+        }
+
+        [Fact]
+        public void TryRead_Normalizes_An_Empty_Backing_Sequence()
+        {
+            var emptyButStale = CreateEmptyStaleSequence("ABCDEF", offset: 3);
+            var pipeReader = new EmptySequenceThenThrowingPipeReader(emptyButStale);
+            var (guardedReader, cts) = CreateGuardedReader(pipeReader);
+
+            guardedReader.TryRead(out var first).ShouldBeTrue();
+            first.Buffer.IsEmpty.ShouldBeTrue();
+
+            cts.Cancel();
+            guardedReader.TryRead(out var fallback).ShouldBeTrue();
+            fallback.IsCanceled.ShouldBeTrue();
+            fallback.Buffer.IsEmpty.ShouldBeTrue();
+            fallback.Buffer.ToArray().ShouldBeEmpty();
             guardedReader.Complete();
         }
 
@@ -380,6 +426,56 @@ namespace tusdotnet.test.Tests.ModelTests
             guardedReader.Complete();
         }
 
+        private sealed class EmptySequenceThenThrowingPipeReader : PipeReader
+        {
+            private readonly ReadOnlySequence<byte> _firstBuffer;
+            private int _readCount;
+
+            internal EmptySequenceThenThrowingPipeReader(ReadOnlySequence<byte> firstBuffer) =>
+                _firstBuffer = firstBuffer;
+
+            public override ValueTask<ReadResult> ReadAsync(
+                CancellationToken cancellationToken = default
+            )
+            {
+                if (_readCount++ == 0)
+                {
+                    return new ValueTask<ReadResult>(
+                        new ReadResult(_firstBuffer, isCanceled: false, isCompleted: false)
+                    );
+                }
+
+                return new ValueTask<ReadResult>(
+                    Task.FromException<ReadResult>(
+                        new IOException("Connection reset by peer")
+                    )
+                );
+            }
+
+            public override bool TryRead(out ReadResult result)
+            {
+                if (_readCount++ == 0)
+                {
+                    result = new ReadResult(
+                        _firstBuffer,
+                        isCanceled: false,
+                        isCompleted: false
+                    );
+                    return true;
+                }
+
+                throw new IOException("Connection reset by peer");
+            }
+
+            public override void AdvanceTo(SequencePosition consumed) { }
+
+            public override void AdvanceTo(SequencePosition consumed, SequencePosition examined) { }
+
+            public override void CancelPendingRead() { }
+
+            public override void Complete(Exception exception = null) { }
+        }
+
         /// <summary>
         /// A pipe reader that throws a configurable exception from ReadAsync, TryRead and/or
         /// Complete. It is used instead of NSubstitute as ValueTask-returning members are awkward
@@ -488,6 +584,13 @@ namespace tusdotnet.test.Tests.ModelTests
                     _inner.Dispose();
                 }
             }
+        }
+
+        private sealed class RecyclableSegment : ReadOnlySequenceSegment<byte>
+        {
+            internal RecyclableSegment(byte[] data) => Memory = data;
+
+            internal void Recycle() => Memory = ReadOnlyMemory<byte>.Empty;
         }
     }
 }
