@@ -30,8 +30,8 @@ namespace tusdotnet.Models.PipeReaders
         // A disconnect can also cause the backing reader to return an empty slice (start == end)
         // whose positions still point into a segment that has since been consumed or recycled.
         // Such a slice is IsEmpty, but enumerating or advancing it can throw ArgumentOutOfRangeException
-        // because the positions are stale. UnconsumedOrEmpty normalizes this case to the canonical
-        // ReadOnlySequence<byte>.Empty so callers can enumerate it safely.
+        // because the positions are stale. SetUnconsumed normalizes every assignment to the
+        // canonical ReadOnlySequence<byte>.Empty so callers can enumerate it safely.
         //
         // _unconsumedBuffer is a struct (ReadOnlySequence<byte>) that holds references into
         // Kestrel's pipe buffers. The wrapper does not own the underlying memory and does not
