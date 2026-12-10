@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <!-- netcoreapp3.1 can be added here: the harness uses Host.CreateDefaultBuilder and
          per-TFM test packages like tusdotnet.test does. -->
@@ -30,5 +29,4 @@
     </PackageReference>
     <PackageReference Include="Shouldly" Version="4.2.1" />
   </ItemGroup>
-
 </Project>

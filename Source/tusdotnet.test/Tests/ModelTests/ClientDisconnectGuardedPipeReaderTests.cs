@@ -446,9 +446,7 @@ namespace tusdotnet.test.Tests.ModelTests
                 }
 
                 return new ValueTask<ReadResult>(
-                    Task.FromException<ReadResult>(
-                        new IOException("Connection reset by peer")
-                    )
+                    Task.FromException<ReadResult>(new IOException("Connection reset by peer"))
                 );
             }
 
@@ -456,11 +454,7 @@ namespace tusdotnet.test.Tests.ModelTests
             {
                 if (_readCount++ == 0)
                 {
-                    result = new ReadResult(
-                        _firstBuffer,
-                        isCanceled: false,
-                        isCompleted: false
-                    );
+                    result = new ReadResult(_firstBuffer, isCanceled: false, isCompleted: false);
                     return true;
                 }
 
