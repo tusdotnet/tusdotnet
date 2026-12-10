@@ -574,7 +574,7 @@ namespace tusdotnet.test.Tests
         }
 
         [Theory, XHttpMethodOverrideData]
-        public async Task UploadLength_Must_Not_Be_Changed_Once_Set(string methodToUse)
+        public async Task Returns_400_Bad_Request_If_UploadLength_Is_Already_Set(string methodToUse)
         {
             var store = Substitute.For<
                 ITusStore,
@@ -598,6 +598,50 @@ namespace tusdotnet.test.Tests
                 HttpStatusCode.BadRequest,
                 "Upload-Length cannot be updated once set"
             );
+        }
+
+        [Theory]
+        [InlineData(99, 100, true)]
+        [InlineData(100, 100, false)]
+        [InlineData(101, 100, false)]
+        public async Task Returns_400_Bad_Request_If_UploadLength_Is_Smaller_Than_The_Current_Offset(
+            int uploadLength,
+            int currentOffset,
+            bool shouldReturnBadRequest
+        )
+        {
+            var store = Substitute.For<
+                ITusStore,
+                ITusCreationStore,
+                ITusCreationDeferLengthStore
+            >();
+            store.FileExistAsync(null, CancellationToken.None).ReturnsForAnyArgs(true);
+            store.GetUploadLengthAsync(null, CancellationToken.None).ReturnsForAnyArgs((long?)null);
+            store
+                .GetUploadOffsetAsync(null, CancellationToken.None)
+                .ReturnsForAnyArgs(currentOffset);
+
+            using var server = TestServerFactory.Create(store);
+
+            var response = await server
+                .CreateRequest($"/files/{Guid.NewGuid()}")
+                .AddTusResumableHeader()
+                .AddHeader("Upload-Length", uploadLength.ToString())
+                .AddHeader("Upload-Offset", "100")
+                .And(m => m.AddBody())
+                .SendAsync("PATCH");
+
+            if (shouldReturnBadRequest)
+            {
+                await response.ShouldBeErrorResponse(
+                    HttpStatusCode.BadRequest,
+                    "Upload-Length cannot be less than the current offset"
+                );
+            }
+            else
+            {
+                response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            }
         }
 
         [Theory, XHttpMethodOverrideData]

@@ -2,7 +2,6 @@
 using System.Threading.Tasks;
 using tusdotnet.Adapters;
 using tusdotnet.Constants;
-using tusdotnet.Helpers;
 using tusdotnet.Models;
 
 namespace tusdotnet.Validation.Requirements
@@ -70,7 +69,23 @@ namespace tusdotnet.Validation.Requirements
                 );
             }
 
-            return TaskHelper.Completed;
+            return CheckLengthSmallerThanOrEqualToOffset(uploadLength, context);
+        }
+
+        private async Task CheckLengthSmallerThanOrEqualToOffset(
+            long uploadLength,
+            ContextAdapter context
+        )
+        {
+            var uploadOffset = await context.StoreAdapter.GetUploadOffsetAsync(
+                context.FileId,
+                context.CancellationToken
+            );
+
+            if (uploadOffset > uploadLength)
+            {
+                await BadRequest("Upload-Length cannot be less than the current offset");
+            }
         }
     }
 }
