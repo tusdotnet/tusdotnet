@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -104,23 +105,40 @@ namespace tusdotnet.Helpers
                 return _cts.IsCancellationRequested || !FileLockLostToken.IsCancellationRequested;
             }
 
-            var exceptionFullName = exception.GetType().FullName;
-
-            // IsCancellationRequested is false when connecting directly to Kestrel in ASP.NET Core 1.1 (on netcoreapp1_1).
-            if (exceptionFullName == "Microsoft.AspNetCore.Server.Kestrel.BadHttpRequestException")
-            {
-                _cts.Cancel();
-                return true;
-            }
-
-            // IsCancellationRequested is false in some scenarios when connecting directly to Kestrel in ASP.NET Core 3.1 (on netcoreapp3_1).
-            if (exceptionFullName == "Microsoft.AspNetCore.Connections.ConnectionResetException")
+            if (IsTransportException(exception))
             {
                 _cts.Cancel();
                 return true;
             }
 
             return false;
+        }
+
+        private static bool IsTransportException(Exception exception)
+        {
+            // The request body is the only thing read through this guard, so an IOException here is the
+            // transport failing. This covers every Kestrel disconnect type on every supported runtime,
+            // as BadHttpRequestException (ASP.NET Core 1.1, 2.x and 3.0+) and ConnectionResetException
+            // both derive from IOException. Do not widen this to all exceptions: InvalidOperationException
+            // from misusing the reader (concurrent reads, AdvanceTo with a stale position) is our bug and
+            // must keep bubbling.
+            if (exception is IOException)
+            {
+                return true;
+            }
+
+            // Keep the historical name checks as a fallback in case a runtime's disconnect type does not
+            // derive from IOException, so the behavior that worked before is preserved.
+            // IsCancellationRequested is false when connecting directly to Kestrel in ASP.NET Core 1.1
+            // (on netcoreapp1_1), and in some scenarios in ASP.NET Core 3.1 (on netcoreapp3_1).
+
+            var exceptionName = exception.GetType().FullName;
+            return exceptionName switch
+            {
+                "Microsoft.AspNetCore.Server.Kestrel.BadHttpRequestException" => true,
+                "Microsoft.AspNetCore.Connections.ConnectionResetException" => true,
+                _ => false,
+            };
         }
     }
 }

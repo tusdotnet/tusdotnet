@@ -18,23 +18,30 @@ namespace tusdotnet.Models.PipeReaders
         // a read loop using the AdvanceTo(consumed: start, examined: end) pattern, the next
         // ReadAsync will throw and the backing PipeReader will never return the already-buffered
         // data. We therefore serve that data from here instead of returning an empty sequence.
+        // This is safe because Kestrel does not Complete() the request PipeReader when aborting a connection.
+        // It aborts the reader and completes the writer. The reader is completed later when request processing ends.
         //
-        // Memory safety: the underlying byte arrays are rented from a MemoryPool<byte> managed
-        // by the Pipe. The pool only reclaims a segment when *both* reader and writer have
-        // completed (Pipe.CompletePipe) or when AdvanceTo marks it as consumed. Since we only
-        // slice _unconsumedBuffer forward on each AdvanceTo call (never calling the backing
-        // reader's AdvanceTo with a position beyond what the caller supplied), the memory
-        // remains valid for as long as we hold this reference.
+        // The buffer is a slice into the Pipe's MemoryPool<byte> segments. The Pipe only reclaims
+        // segments once they are no longer needed by the reader and writer.
+        // Since we only advance our local sequence by the position supplied as `consumed`, and never
+        // advance the backing reader beyond what the caller explicitly consumed, the unconsumed data
+        // remains valid even after the disconnect.
+        //
+        // A disconnect can also cause the backing reader to return an empty slice (start == end)
+        // whose positions still point into a segment that has since been consumed or recycled.
+        // Such a slice is IsEmpty, but enumerating or advancing it can throw ArgumentOutOfRangeException
+        // because the positions are stale. SetUnconsumed normalizes every assignment to the
+        // canonical ReadOnlySequence<byte>.Empty so callers can enumerate it safely.
         //
         // _unconsumedBuffer is a struct (ReadOnlySequence<byte>) that holds references into
-        // Kestrel's pipe buffers. Kestrel owns that pipe and calls Complete() on its BodyReader
-        // when the request ends, which is what ultimately triggers Pipe.CompletePipe() and returns
-        // the pooled segments. This wrapper does not need to call Complete() itself; there is no
-        // memory leak from holding _unconsumedBuffer, as the struct is collected with this instance
-        // and holds no finalizer or unmanaged resources.
+        // Kestrel's pipe buffers. The wrapper does not own the underlying memory and does not
+        // need to call Complete() itself. Kestrel owns the pipe and completes it when request
+        // processing ends, allowing Pipe.CompletePipe() to eventually return the pooled segments.
+        // Holding the sequence does not introduce a memory leak; it contains no finalizer or
+        // independently owned unmanaged resources.
         //
         // Relevant runtime source:
-        //   Pipe.CompletePipe:  https://source.dot.net/#System.IO.Pipelines/System/IO/Pipelines/Pipe.cs,983
+        //   Pipe.CompletePipe: https://source.dot.net/#System.IO.Pipelines/System/IO/Pipelines/Pipe.cs,983
         //   Pipe.AdvanceReader: https://source.dot.net/#System.IO.Pipelines/System/IO/Pipelines/Pipe.cs,558
 
         private readonly PipeReader _backingReader;
@@ -54,7 +61,11 @@ namespace tusdotnet.Models.PipeReaders
 
         public override void AdvanceTo(SequencePosition consumed)
         {
-            _unconsumedBuffer = _unconsumedBuffer.Slice(consumed);
+            if (!_unconsumedBuffer.IsEmpty)
+            {
+                SetUnconsumed(_unconsumedBuffer.Slice(consumed));
+            }
+
             _clientDisconnectGuard.Execute<(PipeReader reader, SequencePosition pos)>(
                 state: (_backingReader, consumed),
                 operation: static s => s.reader.AdvanceTo(s.pos),
@@ -64,7 +75,11 @@ namespace tusdotnet.Models.PipeReaders
 
         public override void AdvanceTo(SequencePosition consumed, SequencePosition examined)
         {
-            _unconsumedBuffer = _unconsumedBuffer.Slice(consumed);
+            if (!_unconsumedBuffer.IsEmpty)
+            {
+                SetUnconsumed(_unconsumedBuffer.Slice(consumed));
+            }
+
             _clientDisconnectGuard.Execute<(
                 PipeReader reader,
                 SequencePosition consumed,
@@ -78,13 +93,22 @@ namespace tusdotnet.Models.PipeReaders
 
         public override void CancelPendingRead()
         {
-            _backingReader.CancelPendingRead();
+            _clientDisconnectGuard.Execute(
+                state: _backingReader,
+                operation: static reader => reader.CancelPendingRead(),
+                _clientDisconnectGuard.GuardedToken
+            );
         }
 
         public override void Complete(Exception exception = null)
         {
             _unconsumedBuffer = new();
-            _backingReader.Complete(exception);
+
+            _clientDisconnectGuard.Execute(
+                state: (reader: _backingReader, exception),
+                operation: static s => s.reader.Complete(s.exception),
+                _clientDisconnectGuard.GuardedToken
+            );
         }
 
         public override async ValueTask<ReadResult> ReadAsync(
@@ -102,7 +126,7 @@ namespace tusdotnet.Models.PipeReaders
                 guardedToken: cancellationToken
             );
 
-            _unconsumedBuffer = readResult.Buffer;
+            SetUnconsumed(readResult.Buffer);
 
             return readResult;
         }
@@ -135,9 +159,17 @@ namespace tusdotnet.Models.PipeReaders
                 return false;
             }
 
-            _unconsumedBuffer = capturedResult.Buffer;
+            SetUnconsumed(capturedResult.Buffer);
             result = capturedResult;
             return true;
+        }
+
+        // Keeps the invariant that _unconsumedBuffer is either a non-empty slice into the
+        // backing buffer or the canonical ReadOnlySequence<byte>.Empty. An empty slice still
+        // carries the old segment positions, which throw if sliced or advanced later.
+        private void SetUnconsumed(ReadOnlySequence<byte> buffer)
+        {
+            _unconsumedBuffer = buffer.IsEmpty ? ReadOnlySequence<byte>.Empty : buffer;
         }
     }
 }
