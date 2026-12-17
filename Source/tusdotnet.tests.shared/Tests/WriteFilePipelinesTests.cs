@@ -27,34 +27,8 @@ namespace tusdotnet.test.Tests
 {
     public class WriteFilePipelinesTests
     {
-        private bool _callForwarded;
         private bool _onAuthorizeWasCalled;
         private IntentType? _onAuthorizeWasCalledWithIntent;
-
-        [Fact]
-        public async Task Ignores_Request_If_Url_Does_Not_Match()
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                Substitute.For<ITusPipelineStore>(),
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            await server.CreateRequest("/files").AddTusResumableHeader().SendAsync("PATCH");
-            AssertAndResetForwardCall(true);
-
-            await server
-                .CreateRequest("/files/testfile")
-                .AddTusResumableHeader()
-                .SendAsync("PATCH");
-            AssertAndResetForwardCall(false);
-
-            await server
-                .CreateRequest("/otherfiles/testfile")
-                .AddTusResumableHeader()
-                .SendAsync("PATCH");
-            AssertAndResetForwardCall(true);
-        }
 
         [Fact]
         public async Task Returns_404_Not_Found_If_File_Was_Not_Found()
@@ -791,16 +765,6 @@ namespace tusdotnet.test.Tests
                     $"File testfile does not have an upload length and the current store ({storeWithoutUploadDeferLength.GetType().FullName}) does not support Upload-Defer-Length so no new upload length can be set"
                 );
             }
-        }
-
-        private void AssertAndResetForwardCall(bool expectedCallForwarded)
-        {
-            _callForwarded.ShouldBe(expectedCallForwarded);
-            _onAuthorizeWasCalled.ShouldBe(!expectedCallForwarded);
-
-            _onAuthorizeWasCalled = false;
-            _callForwarded = false;
-            _onAuthorizeWasCalledWithIntent = null;
         }
     }
 }

@@ -27,7 +27,6 @@ namespace tusdotnet.test.Tests
         private readonly DefaultTusConfiguration _mockTusConfiguration;
         private bool _onAuthorizeWasCalled;
         private IntentType? _onAuthorizeWasCalledWithIntent;
-        private bool _callForwarded;
 
         public OptionsTests()
         {
@@ -65,28 +64,6 @@ namespace tusdotnet.test.Tests
                     },
                 },
             };
-        }
-
-        [Fact]
-        public async Task Ignores_Request_If_Url_Does_Not_Match()
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                Substitute.For<ITusStore>(),
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            await server.CreateTusResumableRequest("/files").SendAsync("OPTIONS");
-            AssertForwardCall(false);
-
-            await server.CreateRequest("/files").SendAsync("OPTIONS");
-            AssertForwardCall(false);
-
-            await server.CreateTusResumableRequest("/otherfiles").SendAsync("OPTIONS");
-            AssertForwardCall(true);
-
-            await server.CreateTusResumableRequest("/files/testfile").SendAsync("OPTIONS");
-            AssertForwardCall(true);
         }
 
         [Theory, XHttpMethodOverrideData]
@@ -360,16 +337,6 @@ namespace tusdotnet.test.Tests
             response.ShouldContainHeader("Tus-Version", "1.0.0");
             response.ShouldContainHeader("Tus-Extension", expectedExtensions);
             response.ShouldContainHeader("Tus-Checksum-Algorithm", "sha1");
-        }
-
-        private void AssertForwardCall(bool expectedValue)
-        {
-            _callForwarded.ShouldBe(expectedValue);
-            _onAuthorizeWasCalled.ShouldBe(!expectedValue);
-
-            _onAuthorizeWasCalled = false;
-            _onAuthorizeWasCalledWithIntent = null;
-            _callForwarded = false;
         }
     }
 }

@@ -50,6 +50,72 @@ app.MapTus("/files", async httpContext => new()
 
 Depending on your infrastructure you might also need to [configure Kestrel](https://github.com/tusdotnet/tusdotnet/wiki/Configure-Kestrel), [IIS](https://github.com/tusdotnet/tusdotnet/wiki/Configure-IIS) or [other reverse proxies](https://github.com/tusdotnet/tusdotnet/wiki/Configure-other-reverse-proxies).
 
+## Using tusdotnet from your own endpoints
+
+Instead of `UseTus` or `MapTus` the tus protocol can be handled directly from your own controller
+or minimal API endpoint using `ITusProtocolHandler` (.NET Core 3.1 and later):
+
+```csharp
+using tusdotnet;
+using tusdotnet.Extensions;
+using tusdotnet.Interfaces;
+using tusdotnet.Models;
+
+builder.Services
+    .AddTus()
+    .WithConfiguration(provider => new DefaultTusConfiguration
+    {
+        // The configuration is created once per scope so scoped services can be resolved here.
+        Store = provider.GetRequiredService<ITusStore>(),
+    });
+
+// Describes the base path of the endpoint and can be registered in DI or created inline.
+builder.Services.AddSingleton(new TusEndpointConfiguration("/files"));
+```
+
+`HandleAsync` returns a `TusHandleRequestResult` describing the response. Convert it to the
+response type of your integration using `ToResult()` (minimal APIs, .NET 6 and later) or
+`ToActionResult()` (MVC):
+
+```csharp
+// Minimal API
+app.MapMethods("/files/{fileId?}", new[] { "POST", "PATCH", "HEAD", "DELETE", "OPTIONS" },
+    async (HttpContext context, ITusProtocolHandler handler, TusEndpointConfiguration endpoint) =>
+    {
+        var result = await handler.HandleAsync(context, endpoint);
+        return result.ToResult();
+    });
+```
+
+```csharp
+// MVC controller
+[ApiController]
+[Route("files/{fileId?}")]
+public class TusController : ControllerBase
+{
+    private readonly ITusProtocolHandler _handler;
+    private readonly TusEndpointConfiguration _endpoint;
+
+    public TusController(ITusProtocolHandler handler, TusEndpointConfiguration endpoint)
+    {
+        _handler = handler;
+        _endpoint = endpoint;
+    }
+
+    [AcceptVerbs("POST", "PATCH", "HEAD", "DELETE", "OPTIONS")]
+    public async Task<IActionResult> Handle(string fileId)
+    {
+        var result = await _handler.HandleAsync(HttpContext, _endpoint);
+        return result.ToActionResult();
+    }
+}
+```
+
+The `TusEndpointConfiguration` describes the base path of the endpoint. The url path in
+`DefaultTusConfiguration` is not used by `ITusProtocolHandler`. Requests that are not valid tus
+requests are returned with `IsHandled` set to `false` and are answered with 404 Not Found when
+written to the response.
+
 More options, events and [middleware usage](https://github.com/tusdotnet/tusdotnet/wiki/Configure-tusdotnet#endpoint-routing-or-middleware) are available on the [wiki](https://github.com/tusdotnet/tusdotnet/wiki/Configure-tusdotnet).
 
 ## Storage

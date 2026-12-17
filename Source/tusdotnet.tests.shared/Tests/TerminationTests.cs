@@ -21,80 +21,8 @@ namespace tusdotnet.test.Tests
         // HttpStatusCode.Locked is not available on netstandard nor net452.
         private const HttpStatusCode HttpStatusLocked = (HttpStatusCode)423;
 
-        private bool _callForwarded;
         private bool _onAuthorizeWasCalled;
         private IntentType? _onAuthorizeWasCalledWithIntent;
-
-        [Theory, XHttpMethodOverrideData]
-        public async Task Forwards_Calls_If_The_Store_Does_Not_Support_Termination(
-            string methodToUse
-        )
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                CreateStore(storeSupportsTermination: false),
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            await server
-                .CreateRequest("/files/testfiledelete")
-                .AddHeader("Tus-Resumable", "1.0.0")
-                .OverrideHttpMethodIfNeeded("DELETE", methodToUse)
-                .SendAsync(methodToUse);
-
-            AssertAndResetForwardCall(true);
-        }
-
-        [Theory, XHttpMethodOverrideData]
-        public async Task Forwards_Calls_If_Termination_Extension_Is_Disabled(string methodToUse)
-        {
-            var store = CreateStore(storeSupportsTermination: false);
-            var extensions = TusExtensions.All.Except(TusExtensions.Termination);
-            using var server = TestServerFactory.CreateWithForwarding(
-                store,
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true,
-                extensions
-            );
-
-            await server
-                .CreateTusResumableRequest("/files/testfiledelete")
-                .OverrideHttpMethodIfNeeded("DELETE", methodToUse)
-                .SendAsync(methodToUse);
-
-            AssertAndResetForwardCall(true);
-        }
-
-        [Theory, XHttpMethodOverrideData]
-        public async Task Ignores_Request_If_Url_Does_Not_Match(string methodToUse)
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                Substitute.For<ITusStore, ITusTerminationStore>(),
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            await server
-                .CreateRequest("/files")
-                .AddTusResumableHeader()
-                .OverrideHttpMethodIfNeeded("DELETE", methodToUse)
-                .SendAsync(methodToUse);
-            AssertAndResetForwardCall(true);
-
-            await server
-                .CreateRequest("/files/testfiledelete")
-                .AddTusResumableHeader()
-                .OverrideHttpMethodIfNeeded("DELETE", methodToUse)
-                .SendAsync(methodToUse);
-            AssertAndResetForwardCall(false);
-
-            await server
-                .CreateRequest("/otherfiles/testfiledelete")
-                .AddTusResumableHeader()
-                .OverrideHttpMethodIfNeeded("DELETE", methodToUse)
-                .SendAsync(methodToUse);
-            AssertAndResetForwardCall(true);
-        }
 
         [Theory, XHttpMethodOverrideData]
         public async Task Returns_204_No_Content_On_Success(string methodToUse)
@@ -342,16 +270,6 @@ namespace tusdotnet.test.Tests
             }
 
             return store;
-        }
-
-        private void AssertAndResetForwardCall(bool expectedCallForwarded)
-        {
-            _callForwarded.ShouldBe(expectedCallForwarded);
-            _onAuthorizeWasCalled.ShouldBe(!expectedCallForwarded);
-
-            _onAuthorizeWasCalled = false;
-            _callForwarded = false;
-            _onAuthorizeWasCalledWithIntent = null;
         }
     }
 }

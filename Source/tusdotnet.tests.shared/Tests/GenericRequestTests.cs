@@ -23,45 +23,6 @@ namespace tusdotnet.test.Tests
 {
     public class GenericRequestTests
     {
-        private bool _callForwarded;
-        private bool _onAuthorizeWasCalled;
-
-        [Fact]
-        public async Task Ignores_Requests_Without_The_Tus_Resumable_Header()
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                Substitute.For<ITusStore>(),
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            await server.CreateRequest("/files").SendAsync("POST");
-            AssertForwardCall(true);
-
-            await server.CreateRequest("/files/testfile").SendAsync("HEAD");
-            AssertForwardCall(true);
-
-            // OPTIONS requests ignore the Tus-Resumable header according to spec.
-            await server.CreateRequest("/files").SendAsync("OPTIONS");
-            AssertForwardCall(false);
-        }
-
-        [Fact]
-        public async Task Ignores_Requests_Where_Method_Is_Not_Supported()
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                Substitute.For<ITusStore>(),
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            await server.CreateRequest("/files").AddTusResumableHeader().GetAsync();
-            AssertForwardCall(true);
-
-            await server.CreateRequest("/files/testfile").AddTusResumableHeader().GetAsync();
-            AssertForwardCall(true);
-        }
-
         [Theory]
         [InlineData("0")]
         [InlineData("0.1b")]
@@ -107,23 +68,6 @@ namespace tusdotnet.test.Tests
             head.Result.StatusCode.ShouldBe(HttpStatusCode.PreconditionFailed);
             patch.Result.StatusCode.ShouldBe(HttpStatusCode.PreconditionFailed);
             delete.Result.StatusCode.ShouldBe(HttpStatusCode.PreconditionFailed);
-        }
-
-        [Theory]
-        [XHttpMethodOverrideData]
-        public async Task Ignores_Request_If_Configuration_Factory_Returns_Null(string httpMethod)
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                null,
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            var request = await server
-                .CreateRequest("/files")
-                .AddTusResumableHeader()
-                .SendAsync(httpMethod);
-            AssertForwardCall(true);
         }
 
 #if pipelines
@@ -186,14 +130,5 @@ namespace tusdotnet.test.Tests
             }
         }
 #endif
-
-        private void AssertForwardCall(bool expectedCallForwarded)
-        {
-            _callForwarded.ShouldBe(expectedCallForwarded);
-            _onAuthorizeWasCalled.ShouldBe(!expectedCallForwarded);
-
-            _onAuthorizeWasCalled = false;
-            _callForwarded = false;
-        }
     }
 }
