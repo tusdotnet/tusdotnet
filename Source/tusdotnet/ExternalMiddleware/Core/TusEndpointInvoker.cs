@@ -6,7 +6,7 @@ using System;
 using System.Threading.Tasks;
 using tusdotnet.Adapters;
 using tusdotnet.Extensions;
-using tusdotnet.ExternalMiddleware.Core;
+using tusdotnet.Extensions.Internal;
 using tusdotnet.Models;
 
 namespace tusdotnet
@@ -32,59 +32,25 @@ namespace tusdotnet
             EndpointConfigurationValidator.Instance.Validate(config);
 
             var urlPath = GetUrlPath(context);
-            var request = CreateRequestAdapter(context);
             var pathBase = context.Request.PathBase.HasValue
                 ? context.Request.PathBase.Value
                 : null;
 
-            var contextAdapter = new ContextAdapter(
+            var tusContext = await TusRequestRunner.RunAsync(
+                context,
+                config,
                 urlPath,
                 pathBase,
-                EndpointUrlHelper.Instance,
-                request,
-                config,
-                context
+                EndpointUrlHelper.Instance
             );
 
-            var handled = await TusV1EventRunner.Invoke(contextAdapter);
-
-            if (handled == ResultType.ContinueExecution)
+            if (tusContext is null)
             {
                 context.NotFound();
-            }
-            else
-            {
-                await RespondToClient(contextAdapter.Response, context);
-            }
-        }
-
-        private static async Task RespondToClient(ResponseAdapter response, HttpContext context)
-        {
-            if (context.RequestAborted.IsCancellationRequested)
-            {
-                context.Abort();
                 return;
             }
 
-            context.Response.StatusCode = (int)response.Status;
-            foreach (var item in response.Headers)
-            {
-                context.Response.Headers[item.Key] = item.Value;
-            }
-
-            if (string.IsNullOrWhiteSpace(response.Message))
-                return;
-
-            context.Response.ContentType = "text/plain";
-            await response.WriteMessageToStream(context.Response.Body);
-        }
-
-        private static RequestAdapter CreateRequestAdapter(HttpContext context)
-        {
-            return DotnetCoreAdapterFactory.CreateRequestAdapter(
-                context,
-                DotnetCoreRequestUriFactory.GetRequestUri(context)
-            );
+            await TusResponseWriter.WriteAsync(tusContext, context);
         }
 
         private static string GetUrlPath(HttpContext httpContext)

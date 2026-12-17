@@ -20,31 +20,6 @@ namespace tusdotnet.test.Tests
 {
     public class HeadTests
     {
-        private bool _callForwarded;
-        private bool _onAuthorizeWasCalled;
-
-        [Fact]
-        public async Task Ignores_Request_If_Url_Does_Not_Match()
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                Substitute.For<ITusStore>(),
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            await server.CreateRequest("/files").AddTusResumableHeader().SendAsync("HEAD");
-            AssertForwardCall(true);
-
-            await server.CreateRequest("/files/testfile").AddTusResumableHeader().SendAsync("HEAD");
-            AssertForwardCall(false);
-
-            await server
-                .CreateRequest("/otherfiles/testfile")
-                .AddTusResumableHeader()
-                .SendAsync("HEAD");
-            AssertForwardCall(true);
-        }
-
         [Fact]
         public async Task Returns_404_Not_Found_If_File_Was_Not_Found()
         {
@@ -213,15 +188,6 @@ namespace tusdotnet.test.Tests
                 .GetUploadMetadataAsync("testfile", Arg.Any<CancellationToken>())
                 .Returns(metadata);
             return store;
-        }
-
-        private void AssertForwardCall(bool expectedCallForwarded)
-        {
-            _callForwarded.ShouldBe(expectedCallForwarded);
-            _onAuthorizeWasCalled.ShouldBe(!expectedCallForwarded);
-
-            _onAuthorizeWasCalled = false;
-            _callForwarded = false;
         }
     }
 }

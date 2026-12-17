@@ -330,7 +330,15 @@ namespace tusdotnet.test.Tests
             TusExtensions allowedExtensions = null
         )
         {
-            return TestServerFactory.Create(app =>
+            var config = new DefaultTusConfiguration
+            {
+                Store = (ITusStore)store,
+                FileLockProvider = new TestServerInMemoryFileLockProvider(),
+                UrlPath = "/files",
+                AllowedExtensions = allowedExtensions ?? TusExtensions.All,
+            };
+
+            return TestServerFactory.Create(config, app =>
             {
                 app.Use(
                     (httpContext, next) =>
@@ -349,29 +357,6 @@ namespace tusdotnet.test.Tests
                         return next();
                     }
                 );
-
-                var config = new DefaultTusConfiguration()
-                {
-                    Store = (ITusStore)store,
-                    FileLockProvider = new TestServerInMemoryFileLockProvider(),
-                    UrlPath = "/files",
-                    AllowedExtensions = allowedExtensions ?? TusExtensions.All,
-                };
-
-#if NET6_0_OR_GREATER
-
-                app.UseRouting();
-                app.UseEndpoints(e =>
-                {
-                    var urlPath = config.UrlPath;
-                    config.UrlPath = null;
-                    e.MapTus(urlPath, _ => Task.FromResult(config));
-                });
-#else
-
-                app.UseTus(_ => config);
-
-#endif
             });
         }
 

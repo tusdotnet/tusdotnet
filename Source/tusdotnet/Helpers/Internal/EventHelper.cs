@@ -111,6 +111,10 @@ namespace tusdotnet.Helpers
             Action<FileCompleteContext> configure = null
         )
         {
+            // Remember that the upload completed even if no event handler is registered so that
+            // TusHandleRequestResult can expose the completed file.
+            context.IsFileComplete = true;
+
 #pragma warning disable CS0618 // Type or member is obsolete
             if (
                 context.Configuration.OnUploadCompleteAsync == null

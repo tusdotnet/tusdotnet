@@ -1,19 +1,45 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks Condition=" '$(Configuration)' == 'Debug' "
-      >net452;netcoreapp3.1;net8.0;net9.0;net10.0</TargetFrameworks>
+      >netcoreapp3.1;net8.0;net9.0;net10.0</TargetFrameworks>
     <TargetFrameworks Condition=" '$(Configuration)' == 'Release' "
-      >net452;netcoreapp2.1;netcoreapp2.2;netcoreapp3.0;netcoreapp3.1;net6.0;net7.0;net8.0;net9.0;net10.0</TargetFrameworks>
+      >netcoreapp3.1;net6.0;net7.0;net8.0;net9.0;net10.0</TargetFrameworks>
     <DebugType>portable</DebugType>
-    <AssemblyName>tusdotnet.test</AssemblyName>
-    <PackageId>tusdotnet.test</PackageId>
-    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
-    <GenerateAssemblyConfigurationAttribute>false</GenerateAssemblyConfigurationAttribute>
-    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
-    <GenerateAssemblyProductAttribute>false</GenerateAssemblyProductAttribute>
-    <LangVersion>latest</LangVersion>
+    <AssemblyName>tusdotnet.tests.maptus</AssemblyName>
     <IsTestProject>true</IsTestProject>
+    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
+    <LangVersion>latest</LangVersion>
   </PropertyGroup>
+  <PropertyGroup>
+    <!-- Shared test cases are included by default here. The other integration projects include
+         them by default only on target frameworks where MapTus does not exist, or when
+         IncludeSharedTests=true (run-tests.ps1 sets this via environment). -->
+    <IncludeSharedTests Condition="'$(IncludeSharedTests)' == ''">true</IncludeSharedTests>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile
+      Include="..\tusdotnet.tests.shared\Extensions\**\*.cs"
+      Link="Shared\Extensions\%(RecursiveDir)%(Filename)%(Extension)"
+    />
+    <Compile
+      Include="..\tusdotnet.tests.shared\Helpers\**\*.cs"
+      Link="Shared\Helpers\%(RecursiveDir)%(Filename)%(Extension)"
+    />
+    <Compile
+      Include="..\tusdotnet.tests.shared\Data\**\*.cs"
+      Link="Shared\Data\%(RecursiveDir)%(Filename)%(Extension)"
+    />
+    <Compile
+      Include="..\tusdotnet.tests.shared\GlobalSuppressions.cs"
+      Link="Shared\GlobalSuppressions.cs"
+    />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IncludeSharedTests)' == 'true'">
+    <Compile
+      Include="..\tusdotnet.tests.shared\Tests\**\*.cs"
+      Link="Shared\Tests\%(RecursiveDir)%(Filename)%(Extension)"
+    />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\tusdotnet\tusdotnet.csproj" />
   </ItemGroup>
@@ -30,25 +56,6 @@
     <PackageReference Include="System.Runtime.Serialization.Primitives" Version="4.3.0" />
     <PackageReference Include="xunit" Version="2.4.2" />
     <PackageReference Include="NSubstitute" Version="4.4.0" />
-  </ItemGroup>
-  <ItemGroup Condition=" '$(TargetFramework)' == 'netcoreapp2.1' ">
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="2.1.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Server.Kestrel" Version="2.1.1" />
-    <PackageReference Include="Shouldly" Version="4.1.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.0.0" />
-  </ItemGroup>
-  <ItemGroup Condition=" '$(TargetFramework)' == 'netcoreapp2.2' ">
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="2.2.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Server.Kestrel" Version="2.2.0" />
-    <!-- Shoudly 4.0.3 fails to find a method on netcoreapp2.2 so just keep the older version -->
-    <PackageReference Include="Shouldly" Version="3.0.2" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.0.0" />
-  </ItemGroup>
-  <ItemGroup Condition=" '$(TargetFramework)' == 'netcoreapp3.0' ">
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="3.0.3" />
-    <PackageReference Include="Microsoft.AspNetCore.Server.Kestrel" Version="2.2.0" />
-    <PackageReference Include="Shouldly" Version="4.1.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.0.0" />
   </ItemGroup>
   <ItemGroup Condition=" '$(TargetFramework)' == 'netcoreapp3.1' ">
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="3.1.13" />
@@ -86,24 +93,6 @@
     <PackageReference Include="Shouldly" Version="4.1.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.4.0" />
   </ItemGroup>
-  <ItemGroup Condition=" '$(TargetFramework)' == 'net452' ">
-    <PackageReference Include="Microsoft.Owin.Testing" Version="4.2.2" />
-    <PackageReference Include="Owin" Version="1.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Server.Kestrel" Version="1.1.3" />
-    <PackageReference Include="Shouldly" Version="3.0.2" />
-    <Reference Include="System" />
-    <Reference Include="Microsoft.CSharp" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.0.0" />
-  </ItemGroup>
-  <PropertyGroup Condition=" '$(TargetFramework)' == 'netcoreapp2.1' ">
-    <DefineConstants>$(DefineConstants);netstandard;</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(TargetFramework)' == 'netcoreapp2.2' ">
-    <DefineConstants>$(DefineConstants);netstandard;</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(TargetFramework)' == 'netcoreapp3.0' ">
-    <DefineConstants>$(DefineConstants);netstandard;</DefineConstants>
-  </PropertyGroup>
   <PropertyGroup Condition=" '$(TargetFramework)' == 'netcoreapp3.1' ">
     <DefineConstants>$(DefineConstants);netstandard;trailingheaders;pipelines</DefineConstants>
   </PropertyGroup>
@@ -121,12 +110,5 @@
   </PropertyGroup>
   <PropertyGroup Condition=" '$(TargetFramework)' == 'net10.0' ">
     <DefineConstants>$(DefineConstants);netstandard;trailingheaders;pipelines</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition=" '$(TargetFramework)' == 'net452' ">
-    <DefineConstants>$(DefineConstants);netfull</DefineConstants>
-    <TargetFrameworks Condition=" '$(Configuration)' == 'Debug' "
-      >net452;netcoreapp3.1;net8.0;net9.0;net10.0</TargetFrameworks>
-    <TargetFrameworks Condition=" '$(Configuration)' == 'Release' "
-      >net452;netcoreapp2.1;netcoreapp2.2;netcoreapp3.0;netcoreapp3.1;net6.0;net7.0;net8.0;net9.0;net10.0</TargetFrameworks>
   </PropertyGroup>
 </Project>

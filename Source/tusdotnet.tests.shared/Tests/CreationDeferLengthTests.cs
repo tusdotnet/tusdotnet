@@ -25,38 +25,6 @@ namespace tusdotnet.test.Tests
     public class CreationDeferLengthTests
     {
         [Theory, XHttpMethodOverrideData]
-        public async Task Forwards_Calls_If_The_Store_Does_Not_Support_Creation(string methodToUse)
-        {
-            var callForwarded = false;
-
-            var store = Substitute.For<ITusStore, ITusCreationDeferLengthStore>();
-
-            using var server = TestServerFactory.Create(app =>
-            {
-                app.UseTus(context => new DefaultTusConfiguration
-                {
-                    UrlPath = "/files",
-                    Store = store,
-                });
-
-                app.Run(ctx =>
-                {
-                    callForwarded = true;
-                    return TaskHelper.Completed;
-                });
-            });
-
-            await server
-                .CreateRequest("/files")
-                .AddTusResumableHeader()
-                .OverrideHttpMethodIfNeeded("POST", methodToUse)
-                .AddHeader("Upload-Defer-Length", "1")
-                .SendAsync(methodToUse);
-
-            callForwarded.ShouldBeTrue();
-        }
-
-        [Theory, XHttpMethodOverrideData]
         public async Task File_Is_Created_With_Minus_One_As_UploadLength_If_UploadDeferLength_Is_Set(
             string methodToUse
         )
@@ -428,21 +396,18 @@ namespace tusdotnet.test.Tests
                 },
             };
 
-            using var server = TestServerFactory.Create(app =>
-            {
-                app.UseTus(_ =>
-                    new()
-                    {
-                        MaxAllowedUploadSizeInBytesLong = 5,
-                        Events = events,
-                        Store = store,
-                        UrlPath = "/files",
+            using var server = TestServerFactory.Create(
+                new DefaultTusConfiguration
+                {
+                    MaxAllowedUploadSizeInBytesLong = 5,
+                    Events = events,
+                    Store = store,
+                    UrlPath = "/files",
 #if pipelines
-                        UsePipelinesIfAvailable = usePipelinesIfAvailable
+                    UsePipelinesIfAvailable = usePipelinesIfAvailable
 #endif
-                    }
-                );
-            });
+                }
+            );
 
             for (int i = 0; i < 6; i++)
             {
@@ -845,10 +810,7 @@ namespace tusdotnet.test.Tests
                 config.MaxAllowedUploadSizeInBytesLong = maxUploadSize;
             }
 
-            using var server = TestServerFactory.Create(app =>
-            {
-                app.UseTus(_ => config);
-            });
+            using var server = TestServerFactory.Create(config);
 
             var response = await server
                 .CreateTusResumableRequest($"/files/{fileId}")
@@ -890,9 +852,8 @@ namespace tusdotnet.test.Tests
                 .GetUploadOffsetAsync(fileId, Arg.Any<CancellationToken>())
                 .Returns(_ => currentOffset);
 
-            using var server = TestServerFactory.Create(app =>
-            {
-                app.UseTus(_ => new DefaultTusConfiguration
+            using var server = TestServerFactory.Create(
+                new DefaultTusConfiguration
                 {
                     Store = store,
                     UrlPath = "/files",
@@ -900,8 +861,8 @@ namespace tusdotnet.test.Tests
 #if pipelines
                     UsePipelinesIfAvailable = false, // Disable it to simplify, it does not matter here.
 #endif
-                });
-            });
+                }
+            );
 
             // Send N-1 requests without Upload-Length header
             for (int i = 1; i < requestNumberThatSetsUploadLength; i++)
