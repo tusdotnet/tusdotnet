@@ -48,7 +48,7 @@ namespace tusdotnet
             var tusContext = await TusRequestRunner.RunAsync(
                 context,
                 configuration,
-                endpoint.UrlPath,
+                endpoint.UrlPath.Value,
                 pathBase,
                 ProtocolHandlerUrlHelper.Instance
             );

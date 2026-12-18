@@ -1,9 +1,13 @@
 #if NETCOREAPP3_1_OR_GREATER
+using System.IO;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 using NSubstitute;
 using Shouldly;
 using tusdotnet.Adapters;
+using tusdotnet.Extensions.Internal;
 using tusdotnet.Interfaces;
 using tusdotnet.Models;
 using Xunit;
@@ -12,6 +16,33 @@ namespace tusdotnet.test.Tests.ModelTests
 {
     public class TusHandleRequestResultTests
     {
+        [Fact]
+        public async Task Writing_A_Result_Does_Not_Write_The_Response_When_Request_Is_Aborted()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            var body = new MemoryStream();
+            var httpContext = new DefaultHttpContext { RequestAborted = cts.Token };
+            httpContext.Response.Body = body;
+
+            var response = new ResponseAdapter();
+            response.SetResponse(HttpStatusCode.Conflict, "conflict");
+            response.SetHeader("Tus-Resumable", "1.0.0");
+            var result = TusHandleRequestResult.FromResponse(
+                response,
+                Substitute.For<ITusStore>(),
+                "file1",
+                isUploadComplete: false
+            );
+
+            await TusResponseWriter.WriteAsync(result, httpContext);
+
+            httpContext.Response.StatusCode.ShouldBe(StatusCodes.Status200OK);
+            httpContext.Response.Headers.Count.ShouldBe(0);
+            body.Length.ShouldBe(0);
+        }
+
         [Fact]
         public async Task GetFileAsync_Returns_The_Completed_File()
         {
