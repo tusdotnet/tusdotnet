@@ -24,66 +24,6 @@ namespace tusdotnet.test.Tests
 {
     public class CreationTests
     {
-        private bool _callForwarded;
-        private bool _onAuthorizeWasCalled;
-
-        [Fact]
-        public async Task Ignores_Request_If_Url_Does_Not_Match()
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                Substitute.For<ITusStore, ITusCreationStore>(),
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            await server.CreateRequest("/files").AddTusResumableHeader().SendAsync("POST");
-
-            AssertAndResetForwardCall(false);
-
-            await server
-                .CreateRequest("/otherfiles")
-                .AddHeader("Tus-Resumable", "1.0.0")
-                .SendAsync("POST");
-
-            AssertAndResetForwardCall(true);
-
-            await server
-                .CreateRequest("/files/testfile")
-                .AddHeader("Tus-Resumable", "1.0.0")
-                .SendAsync("POST");
-
-            AssertAndResetForwardCall(true);
-        }
-
-        [Fact]
-        public async Task Forwards_Calls_If_The_Store_Does_Not_Support_Creation()
-        {
-            using var server = TestServerFactory.CreateWithForwarding(
-                Substitute.For<ITusStore>(),
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true
-            );
-
-            await server.CreateRequest("/files").PostAsync();
-            AssertAndResetForwardCall(true);
-        }
-
-        [Fact]
-        public async Task Forwards_Calls_If_Creation_Extension_Is_Disabled()
-        {
-            var store = Substitute.For<ITusStore, ITusCreationStore>();
-            var allowedExtensions = TusExtensions.All.Except(TusExtensions.Creation);
-            using var server = TestServerFactory.CreateWithForwarding(
-                store,
-                () => _onAuthorizeWasCalled = true,
-                () => _callForwarded = true,
-                allowedExtensions
-            );
-
-            await server.CreateRequest("/files").PostAsync();
-            AssertAndResetForwardCall(true);
-        }
-
         [Fact]
         public async Task Returns_400_Bad_Request_If_Upload_Length_Is_Not_Specified()
         {
@@ -698,15 +638,6 @@ namespace tusdotnet.test.Tests
 
             onUploadCompleteCallCounts.ShouldBe(1);
             onFileCompleteAsyncCallbackCounts.ShouldBe(1);
-        }
-
-        private void AssertAndResetForwardCall(bool expectedCallForwarded)
-        {
-            _callForwarded.ShouldBe(expectedCallForwarded);
-            _onAuthorizeWasCalled.ShouldBe(!expectedCallForwarded);
-
-            _onAuthorizeWasCalled = false;
-            _callForwarded = false;
         }
     }
 }

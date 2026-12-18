@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Shouldly;
 using System;
@@ -206,26 +207,45 @@ namespace tusdotnet.test.Tests
             Action<IApplicationBuilder> configure = null
         )
         {
+#if NET6_0_OR_GREATER
+            var builder = WebApplication.CreateBuilder();
+
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseTestServer();
+
+            var app = builder.Build();
+
+            ConfigurePipeline(app, endpoints, configure);
+
+            app.StartAsync().GetAwaiter().GetResult();
+            return app.GetTestServer();
+#else
             var builder = new WebHostBuilder()
                 .ConfigureServices(services =>
                 {
                     services.AddRouting();
                 })
-                .Configure(app =>
-                {
-                    if (configure is not null)
-                    {
-                        configure.Invoke(app);
-                    }
-                    else
-                    {
-                        app.UseRouting();
-                        app.UseEndpoints(endpoints);
-                    }
-                });
+                .Configure(app => ConfigurePipeline(app, endpoints, configure));
 
-            var server = new TestServer(builder);
-            return server;
+            return new TestServer(builder);
+#endif
+        }
+
+        private static void ConfigurePipeline(
+            IApplicationBuilder app,
+            Action<IEndpointRouteBuilder> endpoints,
+            Action<IApplicationBuilder> configure
+        )
+        {
+            if (configure is not null)
+            {
+                configure.Invoke(app);
+            }
+            else
+            {
+                app.UseRouting();
+                app.UseEndpoints(endpoints);
+            }
         }
 
         private static DefaultTusConfiguration CreateConfig(Action onAuthorizeCalled = null)

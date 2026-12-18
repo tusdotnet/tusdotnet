@@ -1,12 +1,11 @@
 ﻿#if netfull
 
-using Microsoft.AspNetCore.Http;
 using Microsoft.Owin;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
 using tusdotnet.Adapters;
-using tusdotnet.Extensions;
+using tusdotnet.Extensions.Internal;
 using tusdotnet.Models;
 
 // ReSharper disable once CheckNamespace
@@ -105,7 +104,7 @@ namespace tusdotnet
                 return;
 
             context.Response.ContentType = "text/plain";
-            await response.WriteMessageToStream(context.Response.Body);
+            await context.Response.Body.WriteString(response.Message);
         }
     }
 }

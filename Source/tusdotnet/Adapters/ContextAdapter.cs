@@ -54,6 +54,11 @@ namespace tusdotnet.Adapters
 
         private CancellationToken _fileLockLostToken;
 
+        /// <summary>
+        /// <c>true</c> if the current request completed an upload.
+        /// </summary>
+        internal bool IsFileComplete { get; set; }
+
         private StoreAdapter _storeAdapter;
         public StoreAdapter StoreAdapter
         {
@@ -82,7 +87,7 @@ namespace tusdotnet.Adapters
         private string _fileId;
 
         /// <summary>
-        /// Value specified in DefaultTusConfiguration.UrlPath or the one determined by endpoint routing to be the equivalent of the UrlPath property.
+        /// Value specified in DefaultTusConfiguration.UrlPath, the one determined by endpoint routing to be the equivalent of the UrlPath property or the UrlPath of the TusEndpointConfiguration when using ITusProtocolHandler.
         /// </summary>
         public string ConfigUrlPath => _configUrlPath;
         private readonly string _configUrlPath;
@@ -148,9 +153,12 @@ namespace tusdotnet.Adapters
         public string ResolveEndpointUrlWithoutTrailingSlash()
         {
             if (string.IsNullOrWhiteSpace(_requestPathBase))
-                return $"{_configUrlPath.TrimEnd('/')}";
+                return _configUrlPath.TrimEnd('/');
 
-            return $"{_requestPathBase.TrimEnd('/')}/{_configUrlPath.Trim('/')}";
+            var pathBase = _requestPathBase.TrimEnd('/');
+            var configUrlPath = _configUrlPath.Trim('/');
+
+            return configUrlPath.Length == 0 ? pathBase : $"{pathBase}/{configUrlPath}";
         }
 
         private void SetupClientDisconnectGuard(
