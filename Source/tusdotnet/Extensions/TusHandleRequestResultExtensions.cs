@@ -22,7 +22,7 @@ namespace tusdotnet.Extensions
         /// <returns>An <see cref="IActionResult"/> that writes the tus response.</returns>
         /// <example>
         /// <code>
-        /// public async Task&lt;IActionResult&gt; Handle(string fileId)
+        /// public async Task&lt;IActionResult&gt; Handle()
         /// {
         ///     var result = await _handler.HandleAsync(HttpContext, _endpoint);
         ///     return result.ToActionResult();

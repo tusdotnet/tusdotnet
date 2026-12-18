@@ -34,6 +34,32 @@ namespace tusdotnet.test.Tests
         }
 
         [Fact]
+        public async Task Supports_Root_Endpoint_With_A_Path_Base()
+        {
+            var config = new DefaultTusConfiguration
+            {
+                UrlPath = "/",
+                Store = CreateStore(),
+            };
+
+            using var server = TestServerFactory.Create(config, "/mybase");
+
+            var createResponse = await server
+                .CreateTusResumableRequest("/mybase/")
+                .AddHeader("Upload-Length", "100")
+                .SendAsync("POST");
+
+            createResponse.StatusCode.ShouldBe(HttpStatusCode.Created);
+            createResponse.Headers.Location.ToString().ShouldBe("/mybase/file1");
+
+            var headResponse = await server
+                .CreateTusResumableRequest("/mybase/file1")
+                .SendAsync("HEAD");
+
+            headResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        [Fact]
         public async Task Only_Routes_The_Request_Methods_Used_By_The_Tus_Protocol()
         {
             using var server = TestServerFactory.Create(CreateStore());

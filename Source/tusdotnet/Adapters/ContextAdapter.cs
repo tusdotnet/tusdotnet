@@ -153,9 +153,12 @@ namespace tusdotnet.Adapters
         public string ResolveEndpointUrlWithoutTrailingSlash()
         {
             if (string.IsNullOrWhiteSpace(_requestPathBase))
-                return $"{_configUrlPath.TrimEnd('/')}";
+                return _configUrlPath.TrimEnd('/');
 
-            return $"{_requestPathBase.TrimEnd('/')}/{_configUrlPath.Trim('/')}";
+            var pathBase = _requestPathBase.TrimEnd('/');
+            var configUrlPath = _configUrlPath.Trim('/');
+
+            return configUrlPath.Length == 0 ? pathBase : $"{pathBase}/{configUrlPath}";
         }
 
         private void SetupClientDisconnectGuard(
