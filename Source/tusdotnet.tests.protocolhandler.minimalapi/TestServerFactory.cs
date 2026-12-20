@@ -48,7 +48,8 @@ namespace tusdotnet.test
 
         public static TestServerLease Create(
             DefaultTusConfiguration config,
-            Action<IApplicationBuilder> configureBeforeTus
+            Action<IApplicationBuilder> configureBeforeTus,
+            bool mapNonTusMethods = false
         )
         {
             // The shared tests describe the url of the tus endpoint using DefaultTusConfiguration.UrlPath.
@@ -57,7 +58,12 @@ namespace tusdotnet.test
             var urlPath = config.UrlPath ?? "/files";
             config.FileLockProvider ??= new TestServerInMemoryFileLockProvider();
 
-            return CreateServer(_ => Task.FromResult(config), urlPath, configureBeforeTus);
+            return CreateServer(
+                _ => Task.FromResult(config),
+                urlPath,
+                configureBeforeTus,
+                mapNonTusMethods
+            );
         }
 
         public static TestServerLease Create(DefaultTusConfiguration config, string pathBase)
@@ -68,7 +74,8 @@ namespace tusdotnet.test
             return CreateServer(
                 _ => Task.FromResult(config),
                 urlPath,
-                app => app.UsePathBase(pathBase)
+                app => app.UsePathBase(pathBase),
+                mapNonTusMethods: false
             );
         }
 
@@ -77,12 +84,24 @@ namespace tusdotnet.test
             string urlPath
         )
         {
-            return CreateServer(configurationFactory, urlPath, configureBeforeTus: null);
+            return CreateServer(
+                configurationFactory,
+                urlPath,
+                configureBeforeTus: null,
+                mapNonTusMethods: false
+            );
         }
 
-        public static TestServerLease Create(DefaultTusConfiguration config)
+        public static TestServerLease Create(
+            DefaultTusConfiguration config,
+            bool mapNonTusMethods = false
+        )
         {
-            return Create(config, configureBeforeTus: null);
+            return Create(
+                config,
+                configureBeforeTus: null,
+                mapNonTusMethods: mapNonTusMethods
+            );
         }
 
         public static TestServerLease Create(
@@ -92,7 +111,8 @@ namespace tusdotnet.test
                 MetadataParsingStrategy.AllowEmptyValues,
             TusExtensions allowedExtensions = null,
             bool usePipelinesIfAvailable = false,
-            ExpirationBase expiration = null
+            ExpirationBase expiration = null,
+            bool mapNonTusMethods = false
         )
         {
             return Create(
@@ -109,14 +129,16 @@ namespace tusdotnet.test
                     ,
                     AllowedExtensions = allowedExtensions ?? TusExtensions.All,
                     Expiration = expiration,
-                }
+                },
+                mapNonTusMethods
             );
         }
 
         private static TestServerLease CreateServer(
             Func<HttpContext, Task<DefaultTusConfiguration>> configurationFactory,
             string urlPath,
-            Action<IApplicationBuilder> configureBeforeTus
+            Action<IApplicationBuilder> configureBeforeTus,
+            bool mapNonTusMethods
         )
         {
             var builder = CreateBuilder();
@@ -141,11 +163,15 @@ namespace tusdotnet.test
 
             app.UseRouting();
 
+            var httpMethods = mapNonTusMethods
+                ? new[] { "POST", "PATCH", "HEAD", "DELETE", "OPTIONS", "GET", "PUT" }
+                : TusHttpMethods;
+
             app.UseEndpoints(endpoints =>
             {
                 endpoints.MapMethods(
                     GetRoutePattern(urlPath),
-                    TusHttpMethods,
+                    httpMethods,
                     async (
                         HttpContext httpContext,
                         ITusProtocolHandler tusProtocolHandler,

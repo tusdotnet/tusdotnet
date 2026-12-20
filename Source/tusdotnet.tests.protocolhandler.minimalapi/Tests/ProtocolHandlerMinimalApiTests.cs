@@ -69,6 +69,16 @@ namespace tusdotnet.test.Tests
             response.StatusCode.ShouldBe(HttpStatusCode.MethodNotAllowed);
         }
 
+        [Fact]
+        public async Task Returns_Not_Found_For_Requests_That_Are_Not_Tus_Requests()
+        {
+            using var server = TestServerFactory.Create(CreateStore(), mapNonTusMethods: true);
+
+            var response = await server.CreateRequest("/files").SendAsync("GET");
+
+            response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        }
+
         private static ITusStore CreateStore()
         {
             var store = MockStoreHelper.CreateWithExtensions<ITusCreationStore>();

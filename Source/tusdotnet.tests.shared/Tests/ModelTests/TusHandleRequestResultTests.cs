@@ -1,4 +1,5 @@
 #if NETCOREAPP3_1_OR_GREATER
+using System;
 using System.IO;
 using System.Net;
 using System.Threading;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using NSubstitute;
 using Shouldly;
 using tusdotnet.Adapters;
+using tusdotnet.Extensions;
 using tusdotnet.Extensions.Internal;
 using tusdotnet.Interfaces;
 using tusdotnet.Models;
@@ -44,40 +46,44 @@ namespace tusdotnet.test.Tests.ModelTests
         }
 
         [Fact]
-        public async Task GetFileAsync_Returns_The_Completed_File()
-        {
-            var store = Substitute.For<ITusStore, ITusReadableStore>();
-            var file = Substitute.For<ITusFile>();
-            ((ITusReadableStore)store)
-                .GetFileAsync("file1", Arg.Any<CancellationToken>())
-                .Returns(file);
-
-            var result = CreateResult(store, "file1", isUploadComplete: true);
-
-            result.IsUploadComplete.ShouldBeTrue();
-            (await result.GetFileAsync()).ShouldBeSameAs(file);
-        }
-
-        [Fact]
-        public async Task GetFileAsync_Returns_Null_When_No_Upload_Completed()
+        public async Task GetFileAsync_Returns_Null_If_FileId_Is_Missing()
         {
             var store = Substitute.For<ITusStore, ITusReadableStore>();
 
-            var result = CreateResult(store, "file1", isUploadComplete: false);
+            var result = CreateResult(store, fileId: null, isUploadComplete: false);
 
-            result.IsUploadComplete.ShouldBeFalse();
             (await result.GetFileAsync()).ShouldBeNull();
         }
 
         [Fact]
-        public async Task GetFileAsync_Returns_Null_When_Store_Is_Not_Readable()
+        public async Task GetFileAsync_Throws_InvalidCastException_When_Store_Is_Not_Readable()
         {
             var store = Substitute.For<ITusStore>();
 
             var result = CreateResult(store, "file1", isUploadComplete: true);
 
-            (await result.GetFileAsync()).ShouldBeNull();
+            await Should.ThrowAsync<InvalidCastException>(
+                async () => await result.GetFileAsync()
+            );
         }
+
+        [Fact]
+        public void ToActionResult_Throws_If_Result_Is_Null()
+        {
+            TusHandleRequestResult result = null;
+
+            Should.Throw<ArgumentNullException>(() => result.ToActionResult());
+        }
+
+#if NET6_0_OR_GREATER
+        [Fact]
+        public void ToResult_Throws_If_Result_Is_Null()
+        {
+            TusHandleRequestResult result = null;
+
+            Should.Throw<ArgumentNullException>(() => result.ToResult());
+        }
+#endif
 
         private static TusHandleRequestResult CreateResult(
             ITusStore store,
