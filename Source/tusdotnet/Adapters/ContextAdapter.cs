@@ -92,6 +92,7 @@ namespace tusdotnet.Adapters
         public string ConfigUrlPath => _configUrlPath;
         private readonly string _configUrlPath;
         private readonly string _requestPathBase;
+        private string _resolvedEndpointUrl;
 
         public IUrlHelper UrlHelper { get; }
 
@@ -152,13 +153,21 @@ namespace tusdotnet.Adapters
 
         public string ResolveEndpointUrlWithoutTrailingSlash()
         {
-            if (string.IsNullOrWhiteSpace(_requestPathBase))
-                return _configUrlPath.TrimEnd('/');
+            return _resolvedEndpointUrl ??= ResolveEndpointUrl(
+                _configUrlPath,
+                _requestPathBase
+            );
+        }
 
-            var pathBase = _requestPathBase.TrimEnd('/');
-            var configUrlPath = _configUrlPath.Trim('/');
+        private static string ResolveEndpointUrl(string configUrlPath, string requestPathBase)
+        {
+            if (string.IsNullOrWhiteSpace(requestPathBase))
+                return configUrlPath.TrimEnd('/');
 
-            return configUrlPath.Length == 0 ? pathBase : $"{pathBase}/{configUrlPath}";
+            var pathBase = requestPathBase.TrimEnd('/');
+            var configPath = configUrlPath.Trim('/');
+
+            return configPath.Length == 0 ? pathBase : $"{pathBase}/{configPath}";
         }
 
         private void SetupClientDisconnectGuard(

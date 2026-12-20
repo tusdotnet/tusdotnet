@@ -3,6 +3,7 @@ using System.Net;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using tusdotnet.Adapters;
+using tusdotnet.Helpers;
 using tusdotnet.Models;
 
 namespace tusdotnet.Extensions.Internal
@@ -39,7 +40,7 @@ namespace tusdotnet.Extensions.Internal
             return WriteAsync(httpContext, result.StatusCode, result.Headers, result.Message);
         }
 
-        private static async Task WriteAsync(
+        private static Task WriteAsync(
             HttpContext httpContext,
             HttpStatusCode statusCode,
             IEnumerable<KeyValuePair<string, string>> headers,
@@ -49,7 +50,7 @@ namespace tusdotnet.Extensions.Internal
             if (httpContext.RequestAborted.IsCancellationRequested)
             {
                 httpContext.Abort();
-                return;
+                return TaskHelper.Completed;
             }
 
             httpContext.Response.StatusCode = (int)statusCode;
@@ -63,10 +64,12 @@ namespace tusdotnet.Extensions.Internal
             }
 
             if (string.IsNullOrWhiteSpace(message))
-                return;
+            {
+                return TaskHelper.Completed;
+            }
 
             httpContext.Response.ContentType = "text/plain";
-            await httpContext.Response.Body.WriteString(message);
+            return httpContext.Response.Body.WriteString(message);
         }
     }
 }

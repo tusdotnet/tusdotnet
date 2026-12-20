@@ -25,7 +25,7 @@ namespace tusdotnet.Adapters
                 return string.Empty;
             }
 
-            return localPath.Substring(endpointUrl.Length).Trim('/');
+            return localPath.AsSpan(endpointUrl.Length).Trim('/').ToString();
         }
 
         public bool UrlMatchesFileIdUrl(ContextAdapter context)
@@ -43,20 +43,24 @@ namespace tusdotnet.Adapters
                 return localPath.Length > 1;
             }
 
-            return localPath.StartsWith(
-                string.Concat(endpointUrl, "/"),
-                StringComparison.OrdinalIgnoreCase
-            );
+            if (localPath.Length <= endpointUrl.Length)
+            {
+                return false;
+            }
+
+            return localPath.AsSpan().StartsWith(
+                    endpointUrl.AsSpan(),
+                    StringComparison.OrdinalIgnoreCase
+                )
+                && localPath[endpointUrl.Length] == '/';
         }
 
         public bool UrlMatchesUrlPath(ContextAdapter context)
         {
-            return context
-                .Request.RequestUri.LocalPath.TrimEnd('/')
-                .Equals(
-                    context.ResolveEndpointUrlWithoutTrailingSlash(),
-                    StringComparison.OrdinalIgnoreCase
-                );
+            var localPath = context.Request.RequestUri.LocalPath.AsSpan().TrimEnd('/');
+            var endpointUrl = context.ResolveEndpointUrlWithoutTrailingSlash().AsSpan();
+
+            return localPath.Equals(endpointUrl, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

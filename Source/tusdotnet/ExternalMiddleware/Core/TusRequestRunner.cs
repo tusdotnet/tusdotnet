@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using tusdotnet.Adapters;
@@ -23,13 +24,11 @@ namespace tusdotnet
             DefaultTusConfiguration configuration,
             string urlPath,
             string requestPathBase,
-            IUrlHelper urlHelper
+            IUrlHelper urlHelper,
+            Uri requestUri
         )
         {
-            var request = DotnetCoreAdapterFactory.CreateRequestAdapter(
-                httpContext,
-                DotnetCoreRequestUriFactory.GetRequestUri(httpContext)
-            );
+            var request = DotnetCoreAdapterFactory.CreateRequestAdapter(httpContext, requestUri);
 
             var contextAdapter = new ContextAdapter(
                 urlPath,

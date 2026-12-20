@@ -3,10 +3,12 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using System;
+using System.Net.Http;
 using System.Threading.Tasks;
 using tusdotnet.Adapters;
 using tusdotnet.Extensions;
 using tusdotnet.Extensions.Internal;
+using tusdotnet.ExternalMiddleware.Core;
 using tusdotnet.Models;
 
 namespace tusdotnet
@@ -41,7 +43,8 @@ namespace tusdotnet
                 config,
                 urlPath,
                 pathBase,
-                EndpointUrlHelper.Instance
+                EndpointUrlHelper.Instance,
+                DotnetCoreRequestUriFactory.GetRequestUri(context)
             );
 
             if (tusContext is null)

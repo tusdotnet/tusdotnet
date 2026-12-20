@@ -62,7 +62,8 @@ namespace tusdotnet
                 config,
                 config.UrlPath,
                 requestPathBase: null,
-                MiddlewareUrlHelper.Instance
+                MiddlewareUrlHelper.Instance,
+                requestUri
             );
 
             if (tusContext is null)
