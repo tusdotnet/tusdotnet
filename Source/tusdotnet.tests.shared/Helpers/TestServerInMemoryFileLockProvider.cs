@@ -32,16 +32,12 @@ namespace tusdotnet.test.Helpers
 
             public Task<bool> Lock()
             {
-                if (!_provider.LockedFiles.Contains(_fileId))
+                lock (_provider.LockedFiles)
                 {
-                    lock (_provider.LockedFiles)
+                    if (_provider.LockedFiles.Add(_fileId))
                     {
-                        if (!_provider.LockedFiles.Contains(_fileId))
-                        {
-                            _provider.LockedFiles.Add(_fileId);
-                            _hasLock = true;
-                            return Task.FromResult(true);
-                        }
+                        _hasLock = true;
+                        return Task.FromResult(true);
                     }
                 }
 
@@ -50,11 +46,12 @@ namespace tusdotnet.test.Helpers
 
             public Task ReleaseIfHeld()
             {
-                if (_hasLock)
+                lock (_provider.LockedFiles)
                 {
-                    lock (_provider.LockedFiles)
+                    if (_hasLock)
                     {
                         _provider.LockedFiles.Remove(_fileId);
+                        _hasLock = false;
                     }
                 }
 
