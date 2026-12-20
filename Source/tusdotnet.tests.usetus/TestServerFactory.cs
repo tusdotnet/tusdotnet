@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using tusdotnet.Helpers;
 using tusdotnet.Interfaces;
@@ -37,7 +38,7 @@ namespace tusdotnet.test
     {
 #if netstandard
 
-        public static TestServer Create(Action<IApplicationBuilder> startup)
+        public static TestServerLease Create(Action<IApplicationBuilder> startup)
         {
 #if NET6_0_OR_GREATER
             var builder = WebApplication.CreateBuilder();
@@ -49,15 +50,18 @@ namespace tusdotnet.test
 
             startup(app);
 
-            app.StartAsync().GetAwaiter().GetResult();
-            return app.GetTestServer();
+            app.Start();
+            return new TestServerLease(app.GetTestServer(), app);
 #else
-            var host = new WebHostBuilder().Configure(startup);
-            return new TestServer(host);
+            var builder = new WebHostBuilder()
+                .ConfigureLogging(logging => logging.ClearProviders())
+                .Configure(startup);
+
+            return new TestServerLease(new TestServer(builder));
 #endif
         }
 
-        public static TestServer Create(
+        public static TestServerLease Create(
             DefaultTusConfiguration config,
             Action<IApplicationBuilder> configureBeforeTus
         )
@@ -70,7 +74,7 @@ namespace tusdotnet.test
             });
         }
 
-        public static TestServer Create(DefaultTusConfiguration config, string pathBase)
+        public static TestServerLease Create(DefaultTusConfiguration config, string pathBase)
         {
             config.FileLockProvider ??= new TestServerInMemoryFileLockProvider();
             // The middleware requires the path base to be included in UrlPath.
@@ -83,7 +87,7 @@ namespace tusdotnet.test
             });
         }
 
-        public static TestServer CreateWithFactory(
+        public static TestServerLease CreateWithFactory(
             Func<HttpContext, Task<DefaultTusConfiguration>> configurationFactory,
             string urlPath
         )
@@ -91,13 +95,13 @@ namespace tusdotnet.test
             return Create(app => app.UseTus(configurationFactory));
         }
 
-        public static TestServer Create(DefaultTusConfiguration config)
+        public static TestServerLease Create(DefaultTusConfiguration config)
         {
             config.FileLockProvider ??= new TestServerInMemoryFileLockProvider();
             return Create(app => app.UseTus(_ => config));
         }
 
-        public static TestServer Create(
+        public static TestServerLease Create(
             ITusStore store,
             Events events = null,
             MetadataParsingStrategy metadataParsingStrategy =
@@ -125,7 +129,7 @@ namespace tusdotnet.test
             );
         }
 
-        public static TestServer CreateWithForwarding(
+        public static TestServerLease CreateWithForwarding(
             ITusStore store,
             Action onAuthorizeCalled,
             Action onForwarded,
@@ -167,18 +171,18 @@ namespace tusdotnet.test
 
 #if netfull
 
-        public static TestServer Create(Action<IAppBuilder> startup)
+        public static TestServerLease Create(Action<IAppBuilder> startup)
         {
-            return TestServer.Create(startup);
+            return new TestServerLease(TestServer.Create(startup));
         }
 
-        public static TestServer Create(DefaultTusConfiguration config)
+        public static TestServerLease Create(DefaultTusConfiguration config)
         {
             config.FileLockProvider ??= new TestServerInMemoryFileLockProvider();
             return Create(app => app.UseTus(_ => config));
         }
 
-        public static TestServer Create(DefaultTusConfiguration config, string pathBase)
+        public static TestServerLease Create(DefaultTusConfiguration config, string pathBase)
         {
             config.FileLockProvider ??= new TestServerInMemoryFileLockProvider();
             // The middleware requires the path base to be included in UrlPath.
@@ -211,7 +215,7 @@ namespace tusdotnet.test
                 && (path.Length == pathBase.Length || path[pathBase.Length] == '/');
         }
 
-        public static TestServer CreateWithForwarding(
+        public static TestServerLease CreateWithForwarding(
             ITusStore store,
             Action onAuthorizeCalled,
             Action onForwarded,
@@ -249,7 +253,7 @@ namespace tusdotnet.test
             });
         }
 
-        public static TestServer CreateWithFactory(
+        public static TestServerLease CreateWithFactory(
             Func<IOwinRequest, Task<DefaultTusConfiguration>> configurationFactory,
             string urlPath
         )
@@ -257,7 +261,7 @@ namespace tusdotnet.test
             return Create(app => app.UseTus(configurationFactory));
         }
 
-        public static TestServer Create(
+        public static TestServerLease Create(
             ITusStore store,
             Events events = null,
             MetadataParsingStrategy metadataParsingStrategy =

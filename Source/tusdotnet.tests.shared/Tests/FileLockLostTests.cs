@@ -16,11 +16,6 @@ using Xunit;
 #if pipelines
 using System.IO.Pipelines;
 #endif
-#if netfull
-using Microsoft.Owin.Testing;
-#else
-using Microsoft.AspNetCore.TestHost;
-#endif
 
 namespace tusdotnet.test.Tests
 {
@@ -210,7 +205,7 @@ namespace tusdotnet.test.Tests
             var response = await SendPatch(server);
 
             response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-            totalRead.ShouldBe(BodySize);
+            totalRead.ShouldBe(3);
             observedToken.CanBeCanceled.ShouldBeTrue();
         }
 
@@ -465,7 +460,7 @@ namespace tusdotnet.test.Tests
         }
 #endif
 
-        private static TestServer CreateServer(
+        private static TestServerLease CreateServer(
             ITusStore store,
             ITusFileLockProvider lockProvider,
             bool usePipelines = false
@@ -484,9 +479,6 @@ namespace tusdotnet.test.Tests
             );
         }
 
-        // The default body size of AddBody().
-        private const long BodySize = 3;
-
         private static async Task<long> ReadToEnd(
             Stream stream,
             CancellationToken cancellationToken
@@ -503,7 +495,7 @@ namespace tusdotnet.test.Tests
             return totalRead;
         }
 
-        private static Task<HttpResponseMessage> SendPatch(TestServer server)
+        private static Task<HttpResponseMessage> SendPatch(TestServerLease server)
         {
             return server
                 .CreateTusResumableRequest("/files/testfile")

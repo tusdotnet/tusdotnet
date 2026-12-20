@@ -11,13 +11,12 @@ using tusdotnet.Models;
 using tusdotnet.test.Extensions;
 using Xunit;
 #if netfull
-using Microsoft.Owin.Testing;
 using Microsoft.Owin;
 #endif
 #if netstandard
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Http;
 #endif
+using tusdotnet.test.Helpers;
 
 namespace tusdotnet.test.Tests
 {
@@ -101,7 +100,7 @@ namespace tusdotnet.test.Tests
                 await AssertRequests(server);
             }
 
-            static async Task AssertRequests(TestServer server)
+            static async Task AssertRequests(TestServerLease server)
             {
                 var funcs = new List<Func<Task>>(4)
                 {

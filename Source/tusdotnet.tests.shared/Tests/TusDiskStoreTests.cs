@@ -175,29 +175,21 @@ namespace tusdotnet.test.Tests
         [Fact]
         public async Task AppendDataAsync_Supports_Cancellation()
         {
-            var cancellationToken = new CancellationTokenSource();
+            var cts = new CancellationTokenSource();
 
             // Test cancellation.
 
             // 5 MB
             const int fileSize = 5 * 1024 * 1024;
-            var fileId = await _fixture.Store.CreateFileAsync(
-                fileSize,
-                null,
-                cancellationToken.Token
+            var fileId = await _fixture.Store.CreateFileAsync(fileSize, null, cts.Token);
+
+            var buffer = new SlowMemoryStream(
+                new byte[fileSize],
+                delayPerReadInMs: 0,
+                onRead: cts.Cancel
             );
 
-            var buffer = new SlowMemoryStream(new byte[fileSize]);
-
-            var appendTask = _fixture.Store.AppendDataAsync(
-                fileId,
-                buffer,
-                cancellationToken.Token
-            );
-
-            await Task.Delay(150, CancellationToken.None);
-
-            cancellationToken.Cancel();
+            var appendTask = _fixture.Store.AppendDataAsync(fileId, buffer, cts.Token);
 
             long bytesWritten = -1;
 
@@ -207,7 +199,7 @@ namespace tusdotnet.test.Tests
                 // Should have written something but should not have completed.
                 bytesWritten.ShouldBeInRange(1, 10240000);
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException)
             {
                 // The Owin test server throws this exception instead of just disconnecting the client.
                 // If this happens just ignore the error and verify that the file has been written properly below.
@@ -274,37 +266,31 @@ namespace tusdotnet.test.Tests
         [Fact]
         public async Task AppendDataAsync_With_PipeReader_Supports_Cancellation()
         {
-            var cancellationToken = new CancellationTokenSource();
+            var cts = new CancellationTokenSource();
 
             // Test cancellation.
 
             // 5 MB
             const int fileSize = 5 * 1024 * 1024;
-            var fileId = await _fixture.Store.CreateFileAsync(
-                fileSize,
-                null,
-                cancellationToken.Token
-            );
+            var fileId = await _fixture.Store.CreateFileAsync(fileSize, null, cts.Token);
 
-            var pipeReader = PipeReader.Create(new SlowMemoryStream(new byte[fileSize]));
-
-            _ = Task.Delay(150, CancellationToken.None)
-                .ContinueWith(x => cancellationToken.Cancel());
+            var pipe = new Pipe();
 
             long bytesWritten = -1;
 
             try
             {
-                bytesWritten = await _fixture.Store.AppendDataAsync(
-                    fileId,
-                    pipeReader,
-                    cancellationToken.Token
-                );
-                ;
+                var appendTask = _fixture.Store.AppendDataAsync(fileId, pipe.Reader, cts.Token);
+
+                // Wait until the store has consumed the first buffer before cancelling.
+                await pipe.Writer.WriteAsync(new byte[512000]);
+                cts.Cancel();
+
+                bytesWritten = await appendTask;
                 // Should have written something but should not have completed.
                 bytesWritten.ShouldBeInRange(1, 10240000);
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException)
             {
                 // The Owin test server throws this exception instead of just disconnecting the client.
                 // If this happens just ignore the error and verify that the file has been written properly below.

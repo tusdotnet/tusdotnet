@@ -2,20 +2,14 @@
 
 #pragma warning disable IDE0039 // Use local function - Requires additional casting.
 
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using NSubstitute;
 using Shouldly;
 using System;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
 using System.Threading.Tasks;
 using tusdotnet.Constants;
 using tusdotnet.Interfaces;
@@ -37,7 +31,7 @@ namespace tusdotnet.test.Tests
             string pattern
         )
         {
-            using var server = CreateTestServer(endpoints =>
+            using var server = TestServerFactory.CreateWithEndpoints(endpoints =>
                 endpoints.MapTus(pattern, _ => Task.FromResult(CreateConfig()))
             );
 
@@ -74,9 +68,11 @@ namespace tusdotnet.test.Tests
             Func<HttpContext, Task<DefaultTusConfiguration>> endpointFactory = _ =>
                 Task.FromResult(CreateConfig(() => endpointFactoryUsed = true));
 
-            using var server = await CreateTestServerAndSendOptionsRequest(app =>
-                app.MapTus("/", endpointFactory)
+            using var server = TestServerFactory.CreateWithEndpoints(endpoints =>
+                endpoints.MapTus("/", endpointFactory)
             );
+
+            await server.CreateRequest("/").SendAsync("OPTIONS");
             endpointFactoryUsed.ShouldBeTrue();
         }
 
@@ -93,7 +89,7 @@ namespace tusdotnet.test.Tests
             var config = CreateConfig();
             config.Store.FileExistAsync(default, default).ReturnsForAnyArgs(true);
 
-            using var server = CreateTestServer(endpoints =>
+            using var server = TestServerFactory.CreateWithEndpoints(endpoints =>
                 endpoints.MapTus("/files", _ => Task.FromResult(config))
             );
 
@@ -118,6 +114,7 @@ namespace tusdotnet.test.Tests
         {
             // Pretend that all files exist so that we do not send 404 for that reason.
             var config = CreateConfig();
+            config.UrlPath = "/files";
             config.Store.FileExistAsync(default, default).ReturnsForAnyArgs(true);
             config.Store.WithExistingFile("file1", 100, 100);
 
@@ -125,7 +122,7 @@ namespace tusdotnet.test.Tests
                 .GetUploadConcatAsync(default, default)
                 .ReturnsForAnyArgs(new FileConcatPartial());
 
-            using var server = CreateTestServer(null, ConfigureServer);
+            using var server = TestServerFactory.Create(config, "/mybase");
 
             var request = server
                 .CreateRequest(path)
@@ -148,13 +145,6 @@ namespace tusdotnet.test.Tests
                 .Headers.TryGetValues(HeaderConstants.Location, out var location)
                 .ShouldBeTrue();
             location.First().ShouldStartWith(path);
-
-            void ConfigureServer(IApplicationBuilder app)
-            {
-                app.UsePathBase("/mybase");
-                app.UseRouting();
-                app.UseEndpoints(e => e.MapTus("/files", _ => Task.FromResult(config)));
-            }
         }
 
         [Theory]
@@ -166,6 +156,7 @@ namespace tusdotnet.test.Tests
         {
             // Pretend that all files exist so that we do not send 404 for that reason.
             var config = CreateConfig();
+            config.UrlPath = "/files";
             config.Store.FileExistAsync(default, default).ReturnsForAnyArgs(true);
 
             var concatStore = (ITusConcatenationStore)config.Store;
@@ -173,7 +164,7 @@ namespace tusdotnet.test.Tests
                 .GetUploadConcatAsync(default, default)
                 .ReturnsForAnyArgs(new FileConcatFinal("partial1", "partial2"));
 
-            using var server = CreateTestServer(null, ConfigureServer);
+            using var server = TestServerFactory.Create(config, "/mybase");
 
             var response = await server
                 .CreateRequest(path + "/finalfile")
@@ -193,59 +184,6 @@ namespace tusdotnet.test.Tests
             fileConcatFinal.ShouldNotBeNull();
             fileConcatFinal.Files[0].ShouldBe(path.TrimStart('/') + "/" + "partial1");
             fileConcatFinal.Files[1].ShouldBe(path.TrimStart('/') + "/" + "partial2");
-
-            void ConfigureServer(IApplicationBuilder app)
-            {
-                app.UsePathBase("/mybase");
-                app.UseRouting();
-                app.UseEndpoints(e => e.MapTus("/files", _ => Task.FromResult(config)));
-            }
-        }
-
-        private static TestServer CreateTestServer(
-            Action<IEndpointRouteBuilder> endpoints,
-            Action<IApplicationBuilder> configure = null
-        )
-        {
-#if NET6_0_OR_GREATER
-            var builder = WebApplication.CreateBuilder();
-
-            builder.Logging.ClearProviders();
-            builder.WebHost.UseTestServer();
-
-            var app = builder.Build();
-
-            ConfigurePipeline(app, endpoints, configure);
-
-            app.StartAsync().GetAwaiter().GetResult();
-            return app.GetTestServer();
-#else
-            var builder = new WebHostBuilder()
-                .ConfigureServices(services =>
-                {
-                    services.AddRouting();
-                })
-                .Configure(app => ConfigurePipeline(app, endpoints, configure));
-
-            return new TestServer(builder);
-#endif
-        }
-
-        private static void ConfigurePipeline(
-            IApplicationBuilder app,
-            Action<IEndpointRouteBuilder> endpoints,
-            Action<IApplicationBuilder> configure
-        )
-        {
-            if (configure is not null)
-            {
-                configure.Invoke(app);
-            }
-            else
-            {
-                app.UseRouting();
-                app.UseEndpoints(endpoints);
-            }
         }
 
         private static DefaultTusConfiguration CreateConfig(Action onAuthorizeCalled = null)
@@ -264,22 +202,6 @@ namespace tusdotnet.test.Tests
             };
         }
 
-        private static Task<HttpResponseMessage> SendOptionsRequest(TestServer server)
-        {
-            var client = server.CreateClient();
-            return client.SendAsync(new HttpRequestMessage(HttpMethod.Options, "/"));
-        }
-
-        private static async Task<TestServer> CreateTestServerAndSendOptionsRequest(
-            Action<IEndpointRouteBuilder> endpoints
-        )
-        {
-            TestServer server = CreateTestServer(endpoints);
-
-            await SendOptionsRequest(server);
-
-            return server;
-        }
     }
 }
 

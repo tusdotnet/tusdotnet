@@ -13,6 +13,7 @@ namespace tusdotnet.test.Helpers.Streams
         private readonly MemoryStream _stream;
         private readonly int _delayPerReadInMs;
         private readonly bool _allowCancellation;
+        private readonly Action _onRead;
 
         /// <summary>
         /// Default constructor.
@@ -21,12 +22,14 @@ namespace tusdotnet.test.Helpers.Streams
         public SlowMemoryStream(
             byte[] buffer,
             int delayPerReadInMs = 100,
-            bool allowCancellation = false
+            bool allowCancellation = false,
+            Action onRead = null
         )
         {
             _stream = new MemoryStream(buffer);
             _delayPerReadInMs = delayPerReadInMs;
             _allowCancellation = allowCancellation;
+            _onRead = onRead;
         }
 
         public override bool CanRead => _stream.CanRead;
@@ -50,13 +53,18 @@ namespace tusdotnet.test.Helpers.Streams
             CancellationToken cancellationToken
         )
         {
-            await Task.Delay(_delayPerReadInMs);
+            if (_delayPerReadInMs > 0)
+            {
+                await Task.Delay(_delayPerReadInMs);
+            }
 
             // Note: Some of our tests require that we get the data back to verify that things worked.
             // Ignore the cancellation token here to let this happen.
 
             var ct = _allowCancellation ? cancellationToken : CancellationToken.None;
-            return await _stream.ReadAsync(buffer, offset, count, ct);
+            var bytesRead = await _stream.ReadAsync(buffer, offset, count, ct);
+            _onRead?.Invoke();
+            return bytesRead;
         }
 
 #if netstandard
@@ -66,13 +74,18 @@ namespace tusdotnet.test.Helpers.Streams
             CancellationToken cancellationToken = default
         )
         {
-            await Task.Delay(_delayPerReadInMs);
+            if (_delayPerReadInMs > 0)
+            {
+                await Task.Delay(_delayPerReadInMs);
+            }
 
             // Note: Some of our tests require that we get the data back to verify that things worked.
             // Ignore the cancellation token here to let this happen.
 
             var ct = _allowCancellation ? cancellationToken : CancellationToken.None;
-            return await _stream.ReadAsync(buffer, ct);
+            var bytesRead = await _stream.ReadAsync(buffer, ct);
+            _onRead?.Invoke();
+            return bytesRead;
         }
 #endif
 

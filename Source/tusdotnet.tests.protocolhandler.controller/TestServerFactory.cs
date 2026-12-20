@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using tusdotnet.Interfaces;
 using tusdotnet.Models;
@@ -28,17 +29,17 @@ namespace tusdotnet.test
         // against the route here to fail fast if a shared test uses another url path.
         private const string UrlPath = "/files";
 
-        public static TestServer Create(Action<IApplicationBuilder> startup)
+        public static TestServerLease Create(Action<IApplicationBuilder> startup)
         {
-            var builder = CreateBuilder();
-            var app = builder.Build();
+            var app = CreateBuilder().Build();
 
             startup(app);
 
-            return Start(app);
+            app.Start();
+            return new TestServerLease(app.GetTestServer(), app);
         }
 
-        public static TestServer Create(
+        public static TestServerLease Create(
             DefaultTusConfiguration config,
             Action<IApplicationBuilder> configureBeforeTus
         )
@@ -49,7 +50,7 @@ namespace tusdotnet.test
             return CreateServer(_ => Task.FromResult(config), configureBeforeTus);
         }
 
-        public static TestServer Create(DefaultTusConfiguration config, string pathBase)
+        public static TestServerLease Create(DefaultTusConfiguration config, string pathBase)
         {
             EnsureSupportedUrlPath(config.UrlPath);
             config.FileLockProvider ??= new TestServerInMemoryFileLockProvider();
@@ -57,7 +58,7 @@ namespace tusdotnet.test
             return CreateServer(_ => Task.FromResult(config), app => app.UsePathBase(pathBase));
         }
 
-        public static TestServer CreateWithFactory(
+        public static TestServerLease CreateWithFactory(
             Func<HttpContext, Task<DefaultTusConfiguration>> configurationFactory,
             string urlPath
         )
@@ -67,12 +68,12 @@ namespace tusdotnet.test
             return CreateServer(configurationFactory, configureBeforeTus: null);
         }
 
-        public static TestServer Create(DefaultTusConfiguration config)
+        public static TestServerLease Create(DefaultTusConfiguration config)
         {
             return Create(config, configureBeforeTus: null);
         }
 
-        public static TestServer Create(
+        public static TestServerLease Create(
             ITusStore store,
             Events events = null,
             MetadataParsingStrategy metadataParsingStrategy =
@@ -100,7 +101,7 @@ namespace tusdotnet.test
             );
         }
 
-        private static TestServer CreateServer(
+        private static TestServerLease CreateServer(
             Func<HttpContext, Task<DefaultTusConfiguration>> configurationFactory,
             Action<IApplicationBuilder> configureBeforeTus
         )
@@ -108,7 +109,6 @@ namespace tusdotnet.test
             var builder = CreateBuilder();
 
             builder.Services.AddControllers().AddApplicationPart(typeof(TusController).Assembly);
-
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddSingleton(new TusEndpointConfiguration(UrlPath));
 
@@ -130,7 +130,8 @@ namespace tusdotnet.test
             app.UseRouting();
             app.MapControllers();
 
-            return Start(app);
+            app.Start();
+            return new TestServerLease(app.GetTestServer(), app);
         }
 
         private static WebApplicationBuilder CreateBuilder()
@@ -141,12 +142,6 @@ namespace tusdotnet.test
             builder.WebHost.UseTestServer();
 
             return builder;
-        }
-
-        private static TestServer Start(WebApplication app)
-        {
-            app.StartAsync().GetAwaiter().GetResult();
-            return app.GetTestServer();
         }
 
         private static void EnsureSupportedUrlPath(string urlPath)

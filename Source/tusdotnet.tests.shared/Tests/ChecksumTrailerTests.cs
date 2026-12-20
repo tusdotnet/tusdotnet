@@ -324,7 +324,7 @@ namespace tusdotnet.test.Tests
             );
         }
 
-        private static TestServer CreateTestServerWithChecksumTrailer(
+        private static TestServerLease CreateTestServerWithChecksumTrailer(
             ITusChecksumStore store,
             string trailingUploadChecksumValue,
             TusExtensions allowedExtensions = null
@@ -374,7 +374,7 @@ namespace tusdotnet.test.Tests
             var checksumStore = (ITusChecksumStore)store;
             checksumStore
                 .GetSupportedAlgorithmsAsync(default)
-                .ReturnsForAnyArgs(new[] { supportedAlgorithm });
+                .ReturnsForAnyArgs([supportedAlgorithm]);
             checksumStore
                 .VerifyChecksumAsync(default, default, default, default)
                 .ReturnsForAnyArgs(verifyChecksumAsyncReturnValue);

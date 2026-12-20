@@ -21,14 +21,16 @@ namespace tusdotnet.test.Tests
         {
             var fileId = Guid.NewGuid().ToString();
 
+            var deleteStarted = new TaskCompletionSource<bool>();
+            var completeDelete = new TaskCompletionSource<bool>();
             var store = Substitute.For<ITusStore, ITusTerminationStore>();
             store.FileExistAsync(fileId, Arg.Any<CancellationToken>()).Returns(true);
             ((ITusTerminationStore)store)
                 .DeleteFileAsync(fileId, Arg.Any<CancellationToken>())
-                .Returns(_ =>
+                .Returns(async _ =>
                 {
-                    Thread.Sleep(500);
-                    return Task.FromResult(0);
+                    deleteStarted.TrySetResult(true);
+                    await completeDelete.Task;
                 });
 
             using var server = TestServerFactory.Create(store);
@@ -38,7 +40,7 @@ namespace tusdotnet.test.Tests
                 .AddTusResumableHeader()
                 .SendAsync("DELETE");
 
-            await Task.Delay(50);
+            await deleteStarted.Task;
 
             var patchRequest = server
                 .CreateRequest($"/files/{fileId}")
@@ -47,26 +49,31 @@ namespace tusdotnet.test.Tests
                 .AddTusResumableHeader()
                 .SendAsync("PATCH");
 
-            await Task.WhenAll(deleteRequest, patchRequest);
+            var patchResponse = await patchRequest;
+            patchResponse.StatusCode.ShouldBe((HttpStatusCode)423);
+            completeDelete.TrySetResult(true);
 
-            deleteRequest.Result.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-            patchRequest.Result.StatusCode.ShouldBe((HttpStatusCode)423);
+            var deleteResponse = await deleteRequest;
+            deleteResponse.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         }
 
         [Fact]
         public async Task Returns_423_Locked_For_A_Delete_Request_If_A_Patch_Is_Ongoing()
         {
             var fileId = Guid.NewGuid().ToString();
+            var patchStarted = new TaskCompletionSource<bool>();
+            var completePatch = new TaskCompletionSource<bool>();
             var store = Substitute.For<ITusStore, ITusTerminationStore>();
             store.FileExistAsync(fileId, Arg.Any<CancellationToken>()).Returns(true);
             store.GetUploadOffsetAsync(fileId, Arg.Any<CancellationToken>()).Returns(0);
             store.GetUploadLengthAsync(fileId, Arg.Any<CancellationToken>()).Returns(10);
             store
                 .AppendDataAsync(fileId, Arg.Any<Stream>(), Arg.Any<CancellationToken>())
-                .Returns(_ =>
+                .Returns(async _ =>
                 {
-                    Thread.Sleep(5000);
-                    return 3;
+                    patchStarted.TrySetResult(true);
+                    await completePatch.Task;
+                    return 3L;
                 });
             ((ITusTerminationStore)store)
                 .DeleteFileAsync(fileId, Arg.Any<CancellationToken>())
@@ -81,17 +88,19 @@ namespace tusdotnet.test.Tests
                 .AddTusResumableHeader()
                 .SendAsync("PATCH");
 
-            await Task.Delay(50);
+            await patchStarted.Task;
 
             var deleteRequest = server
                 .CreateRequest($"/files/{fileId}")
                 .AddTusResumableHeader()
                 .SendAsync("DELETE");
 
-            await Task.WhenAll(deleteRequest, patchRequest);
+            var deleteResponse = await deleteRequest;
+            deleteResponse.StatusCode.ShouldBe((HttpStatusCode)423);
+            completePatch.TrySetResult(true);
 
-            deleteRequest.Result.StatusCode.ShouldBe((HttpStatusCode)423);
-            patchRequest.Result.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            var patchResponse = await patchRequest;
+            patchResponse.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         }
     }
 }

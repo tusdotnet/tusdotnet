@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Threading.Tasks;
@@ -35,17 +36,17 @@ namespace tusdotnet.test
             "OPTIONS",
         };
 
-        public static TestServer Create(Action<IApplicationBuilder> startup)
+        public static TestServerLease Create(Action<IApplicationBuilder> startup)
         {
-            var builder = CreateBuilder();
-            var app = builder.Build();
+            var app = CreateBuilder().Build();
 
             startup(app);
 
-            return Start(app);
+            app.Start();
+            return new TestServerLease(app.GetTestServer(), app);
         }
 
-        public static TestServer Create(
+        public static TestServerLease Create(
             DefaultTusConfiguration config,
             Action<IApplicationBuilder> configureBeforeTus
         )
@@ -59,7 +60,7 @@ namespace tusdotnet.test
             return CreateServer(_ => Task.FromResult(config), urlPath, configureBeforeTus);
         }
 
-        public static TestServer Create(DefaultTusConfiguration config, string pathBase)
+        public static TestServerLease Create(DefaultTusConfiguration config, string pathBase)
         {
             var urlPath = config.UrlPath ?? "/files";
             config.FileLockProvider ??= new TestServerInMemoryFileLockProvider();
@@ -71,7 +72,7 @@ namespace tusdotnet.test
             );
         }
 
-        public static TestServer CreateWithFactory(
+        public static TestServerLease CreateWithFactory(
             Func<HttpContext, Task<DefaultTusConfiguration>> configurationFactory,
             string urlPath
         )
@@ -79,12 +80,12 @@ namespace tusdotnet.test
             return CreateServer(configurationFactory, urlPath, configureBeforeTus: null);
         }
 
-        public static TestServer Create(DefaultTusConfiguration config)
+        public static TestServerLease Create(DefaultTusConfiguration config)
         {
             return Create(config, configureBeforeTus: null);
         }
 
-        public static TestServer Create(
+        public static TestServerLease Create(
             ITusStore store,
             Events events = null,
             MetadataParsingStrategy metadataParsingStrategy =
@@ -112,7 +113,7 @@ namespace tusdotnet.test
             );
         }
 
-        private static TestServer CreateServer(
+        private static TestServerLease CreateServer(
             Func<HttpContext, Task<DefaultTusConfiguration>> configurationFactory,
             string urlPath,
             Action<IApplicationBuilder> configureBeforeTus
@@ -140,25 +141,29 @@ namespace tusdotnet.test
 
             app.UseRouting();
 
-            app.MapMethods(
-                GetRoutePattern(urlPath),
-                TusHttpMethods,
-                async (
-                    HttpContext httpContext,
-                    ITusProtocolHandler tusProtocolHandler,
-                    TusEndpointConfiguration tusEndpointConfiguration
-                ) =>
-                {
-                    var result = await tusProtocolHandler.HandleAsync(
-                        httpContext,
-                        tusEndpointConfiguration
-                    );
+            app.UseEndpoints(endpoints =>
+            {
+                endpoints.MapMethods(
+                    GetRoutePattern(urlPath),
+                    TusHttpMethods,
+                    async (
+                        HttpContext httpContext,
+                        ITusProtocolHandler tusProtocolHandler,
+                        TusEndpointConfiguration tusEndpointConfiguration
+                    ) =>
+                    {
+                        var result = await tusProtocolHandler.HandleAsync(
+                            httpContext,
+                            tusEndpointConfiguration
+                        );
 
-                    return result.ToResult();
-                }
-            );
+                        return result.ToResult();
+                    }
+                );
+            });
 
-            return Start(app);
+            app.Start();
+            return new TestServerLease(app.GetTestServer(), app);
         }
 
         private static WebApplicationBuilder CreateBuilder()
@@ -169,12 +174,6 @@ namespace tusdotnet.test
             builder.WebHost.UseTestServer();
 
             return builder;
-        }
-
-        private static TestServer Start(WebApplication app)
-        {
-            app.StartAsync().GetAwaiter().GetResult();
-            return app.GetTestServer();
         }
 
         private static string GetRoutePattern(string urlPath)
