@@ -1,3 +1,5 @@
+#if NETCOREAPP3_1_OR_GREATER
+using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Threading;
@@ -31,7 +33,7 @@ namespace tusdotnet.Models
 
         /// <summary>
         /// <c>true</c> if this request completed an upload, i.e. the file is now fully uploaded.
-        /// Use <see cref="GetFileAsync"/> to get the completed file.
+        /// Use <see cref="GetFileAsync"/> to get the file for the request.
         /// </summary>
         public bool IsUploadComplete => _isUploadComplete;
 
@@ -52,24 +54,20 @@ namespace tusdotnet.Models
         public string Message { get; }
 
         /// <summary>
-        /// Gets the file that was completed by this request.
-        /// Returns <c>null</c> if this request did not complete an upload, if the store does not
-        /// support reading files or if the file was not found.
+        /// Gets the file handled by this request.
+        /// Returns <c>null</c> if there is no file id or if the file was not found.
         /// </summary>
         /// <param name="cancellationToken">The cancellation token to use when reading the file.</param>
-        /// <returns>The completed file or <c>null</c>.</returns>
+        /// <returns>The file or <c>null</c>.</returns>
+        /// <exception cref="InvalidCastException">Thrown when the store does not support reading files.</exception>
         public Task<ITusFile> GetFileAsync(CancellationToken cancellationToken = default)
         {
-            if (
-                !_isUploadComplete
-                || string.IsNullOrEmpty(_fileId)
-                || _store is not ITusReadableStore readableStore
-            )
+            if (string.IsNullOrEmpty(_fileId))
             {
                 return _completedNullFileTask;
             }
 
-            return readableStore.GetFileAsync(_fileId, cancellationToken);
+            return ((ITusReadableStore)_store).GetFileAsync(_fileId, cancellationToken);
         }
 
         internal static TusHandleRequestResult NotHandled { get; } =
@@ -111,3 +109,4 @@ namespace tusdotnet.Models
         }
     }
 }
+#endif

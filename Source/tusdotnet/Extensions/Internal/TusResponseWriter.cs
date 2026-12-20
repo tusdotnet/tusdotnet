@@ -25,6 +25,7 @@ namespace tusdotnet.Extensions.Internal
             );
         }
 
+#if NETCOREAPP3_1_OR_GREATER
         internal static Task WriteAsync(TusHandleRequestResult result, HttpContext httpContext)
         {
             if (!result.IsHandled)
@@ -39,6 +40,7 @@ namespace tusdotnet.Extensions.Internal
 
             return WriteAsync(httpContext, result.StatusCode, result.Headers, result.Message);
         }
+#endif
 
         private static Task WriteAsync(
             HttpContext httpContext,
