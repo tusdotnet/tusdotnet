@@ -7,11 +7,13 @@ using tusdotnet.Extensions.Store;
 using tusdotnet.Helpers;
 using tusdotnet.Models;
 using tusdotnet.Models.Streams;
+using tusdotnet.test.Helpers.Streams;
 using Xunit;
 #if pipelines
 using System.IO.Pipelines;
 using System.Text;
 using tusdotnet.Models.PipeReaders;
+using tusdotnet.test.Helpers.PipeReaders;
 #endif
 
 namespace tusdotnet.test.Tests.ModelTests
@@ -64,6 +66,38 @@ namespace tusdotnet.test.Tests.ModelTests
             var read = await stream.ReadAsync(new byte[20], 0, 20, requestCts.Token);
 
             read.ShouldBe(10);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Stream_ReadAsync_Throws_When_The_Lock_Is_Lost_And_The_Client_Disconnects(
+            bool lockLostFirst
+        )
+        {
+            var (requestCts, lockLostCts, guard) = CreateDisconnectGuard();
+            var source = new ControlledReadStream();
+            var stream = new FileLockLostGuardedReadOnlyStream(
+                new ClientDisconnectGuardedReadOnlyStream(source, guard),
+                lockLostCts.Token
+            );
+
+            var read = stream.ReadAsync(new byte[10], 0, 10, guard.GuardedToken);
+            await source.WaitForReadAsync();
+
+            if (lockLostFirst)
+            {
+                lockLostCts.Cancel();
+                requestCts.Cancel();
+            }
+            else
+            {
+                requestCts.Cancel();
+                lockLostCts.Cancel();
+            }
+
+            source.Fail();
+            await ShouldThrowWithinTimeout(read);
         }
 
         [Fact]
@@ -171,6 +205,38 @@ namespace tusdotnet.test.Tests.ModelTests
             readResult.Buffer.Length.ShouldBe(8);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task PipeReader_ReadAsync_Throws_When_The_Lock_Is_Lost_And_The_Client_Disconnects(
+            bool lockLostFirst
+        )
+        {
+            var (requestCts, lockLostCts, guard) = CreateDisconnectGuard();
+            var source = new ControlledPipeReader();
+            var reader = new FileLockLostGuardedPipeReader(
+                new ClientDisconnectGuardedPipeReader(source, guard),
+                lockLostCts.Token
+            );
+
+            var read = reader.ReadAsync(guard.GuardedToken).AsTask();
+            await source.WaitForReadAsync();
+
+            if (lockLostFirst)
+            {
+                lockLostCts.Cancel();
+                requestCts.Cancel();
+            }
+            else
+            {
+                requestCts.Cancel();
+                lockLostCts.Cancel();
+            }
+
+            source.Fail();
+            await ShouldThrowWithinTimeout(read);
+        }
+
         [Fact]
         public async Task PipeReader_Treats_A_Client_Disconnect_As_A_Cancelled_Read_While_The_Lock_Is_Held()
         {
@@ -246,24 +312,6 @@ namespace tusdotnet.test.Tests.ModelTests
             var completed = await Task.WhenAny(task, Task.Delay(TestTimeout));
             completed.ShouldBe(task, "The read was not stopped by the lost lock");
             await Should.ThrowAsync<FileLockLostException>(() => task);
-        }
-
-        // A request body whose client has stopped sending: a read completes only when it is cancelled.
-        private sealed class NeverEndingReadStream : ReadOnlyStream
-        {
-            public NeverEndingReadStream()
-                : base(Null) { }
-
-            public override async Task<int> ReadAsync(
-                byte[] buffer,
-                int offset,
-                int count,
-                CancellationToken cancellationToken
-            )
-            {
-                await Task.Delay(Timeout.Infinite, cancellationToken);
-                return 0;
-            }
         }
     }
 }

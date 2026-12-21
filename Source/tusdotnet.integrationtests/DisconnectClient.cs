@@ -28,13 +28,21 @@ namespace tusdotnet.integrationtests
         {
             var (tcp, sendTask) = await StartPartialPatchAsync(payload);
 
-            await WaitWithTimeoutAsync(run.DataBuffered.Task, TimeSpan.FromSeconds(10));
+            try
+            {
+                await WaitWithTimeoutAsync(run.DataBuffered.Task, TimeSpan.FromSeconds(10));
 
-            tcp.Client.LingerState = new LingerOption(enable: true, seconds: 0);
-            tcp.Dispose();
+                tcp.Client.LingerState = new LingerOption(enable: true, seconds: 0);
+                tcp.Dispose();
 
-            await IgnoreSendFailureAsync(sendTask);
-            await WaitWithTimeoutAsync(run.Drained.Task, TimeSpan.FromSeconds(10));
+                await IgnoreSendFailureAsync(sendTask);
+                await WaitWithTimeoutAsync(run.Drained.Task, TimeSpan.FromSeconds(10));
+            }
+            finally
+            {
+                tcp.Dispose();
+                await IgnoreSendFailureAsync(sendTask);
+            }
         }
 
         /// <summary>
@@ -45,18 +53,25 @@ namespace tusdotnet.integrationtests
         {
             var (tcp, sendTask) = await StartPartialPatchAsync(payload);
 
-            await WaitWithTimeoutAsync(run.DataBuffered.Task, TimeSpan.FromSeconds(10));
+            try
+            {
+                await WaitWithTimeoutAsync(run.DataBuffered.Task, TimeSpan.FromSeconds(10));
 
-            // The FIN is queued behind the bytes already handed to the socket, so the server
-            // sees the rest of the payload and then end of body while Content-Length says there
-            // is more to come. The store keeps reading after the threshold, which is what lets
-            // the send drain instead of deadlocking on backpressure.
-            tcp.Client.Shutdown(SocketShutdown.Send);
+                // The FIN is queued behind the bytes already handed to the socket, so the server
+                // sees the rest of the payload and then end of body while Content-Length says there
+                // is more to come. The store keeps reading after the threshold, which is what lets
+                // the send drain instead of deadlocking on backpressure.
+                tcp.Client.Shutdown(SocketShutdown.Send);
 
-            await WaitWithTimeoutAsync(run.Drained.Task, TimeSpan.FromSeconds(10));
-            tcp.Dispose();
+                await WaitWithTimeoutAsync(run.Drained.Task, TimeSpan.FromSeconds(10));
 
-            await IgnoreSendFailureAsync(sendTask);
+                await IgnoreSendFailureAsync(sendTask);
+            }
+            finally
+            {
+                tcp.Dispose();
+                await IgnoreSendFailureAsync(sendTask);
+            }
         }
 
         /// <summary>
@@ -66,10 +81,18 @@ namespace tusdotnet.integrationtests
         internal async Task UploadAndTimeoutAsync(DisconnectRun run, byte[] payload)
         {
             var (tcp, sendTask) = await StartPartialPatchAsync(payload);
-            await IgnoreSendFailureAsync(sendTask);
 
-            await WaitWithTimeoutAsync(run.Drained.Task, TimeSpan.FromSeconds(20));
-            tcp.Dispose();
+            try
+            {
+                await IgnoreSendFailureAsync(sendTask);
+
+                await WaitWithTimeoutAsync(run.Drained.Task, TimeSpan.FromSeconds(20));
+            }
+            finally
+            {
+                tcp.Dispose();
+                await IgnoreSendFailureAsync(sendTask);
+            }
         }
 
         /// <summary>
@@ -103,28 +126,37 @@ namespace tusdotnet.integrationtests
             var target = await CreateUploadAsync(payload.Length * 10);
 
             var tcp = new TcpClient { NoDelay = true };
-            await tcp.ConnectAsync(target.Host, target.Port);
-            var stream = tcp.GetStream();
 
-            // The send must run in the background: the store deliberately stops consuming at the
-            // threshold until the connection is cut, so awaiting it here would deadlock on
-            // backpressure.
-            var sendTask = Task.Run(async () =>
+            try
             {
-                var head = Encoding.ASCII.GetBytes(
-                    $"PATCH {target.PathAndQuery} HTTP/1.1\r\nHost: {target.Authority}\r\n"
-                        + "Tus-Resumable: 1.0.0\r\n"
-                        + "Upload-Offset: 0\r\n"
-                        + "Content-Type: application/offset+octet-stream\r\n"
-                        + $"Content-Length: {payload.Length * 10}\r\n"
-                        + "Connection: keep-alive\r\n\r\n"
-                );
-                await stream.WriteAsync(head);
-                await stream.WriteAsync(payload);
-                await stream.FlushAsync();
-            });
+                await tcp.ConnectAsync(target.Host, target.Port);
+                var stream = tcp.GetStream();
 
-            return (tcp, sendTask);
+                // The send must run in the background: the store deliberately stops consuming at the
+                // threshold until the connection is cut, so awaiting it here would deadlock on
+                // backpressure.
+                var sendTask = Task.Run(async () =>
+                {
+                    var head = Encoding.ASCII.GetBytes(
+                        $"PATCH {target.PathAndQuery} HTTP/1.1\r\nHost: {target.Authority}\r\n"
+                            + "Tus-Resumable: 1.0.0\r\n"
+                            + "Upload-Offset: 0\r\n"
+                            + "Content-Type: application/offset+octet-stream\r\n"
+                            + $"Content-Length: {payload.Length * 10}\r\n"
+                            + "Connection: keep-alive\r\n\r\n"
+                    );
+                    await stream.WriteAsync(head);
+                    await stream.WriteAsync(payload);
+                    await stream.FlushAsync();
+                });
+
+                return (tcp, sendTask);
+            }
+            catch
+            {
+                tcp.Dispose();
+                throw;
+            }
         }
 
         private async Task<Uri> CreateUploadAsync(long uploadLength)
@@ -162,6 +194,7 @@ namespace tusdotnet.integrationtests
             }
             catch (IOException) { }
             catch (ObjectDisposedException) { }
+            catch (SocketException) { }
         }
 
         public void Dispose() => _http.Dispose();

@@ -1,9 +1,9 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace tusdotnet.test.Helpers
+namespace tusdotnet.test.Helpers.Streams
 {
     /// <summary>
     /// The SlowMemoryStream adds a delay on every ReadAsync.

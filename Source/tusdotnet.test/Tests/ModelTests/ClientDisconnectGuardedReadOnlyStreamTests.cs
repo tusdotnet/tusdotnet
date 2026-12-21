@@ -6,6 +6,7 @@ using Shouldly;
 using tusdotnet.Helpers;
 using tusdotnet.Models;
 using tusdotnet.test.Data;
+using tusdotnet.test.Helpers.Streams;
 using Xunit;
 
 namespace tusdotnet.test.Tests.ModelTests
@@ -28,6 +29,20 @@ namespace tusdotnet.test.Tests.ModelTests
         }
 
         [Fact]
+        public async Task ReadAsync_Returns_Zero_On_Subsequent_Reads_After_Disconnect()
+        {
+            var cts = new CancellationTokenSource();
+            var guard = new ClientDisconnectGuardWithTimeout(TimeSpan.FromSeconds(60), cts.Token);
+            var stream = new ClientDisconnectGuardedReadOnlyStream(
+                new ThrowingStream(new IOException("Connection reset by peer")),
+                guard
+            );
+
+            (await stream.ReadAsync(new byte[10], 0, 10, guard.GuardedToken)).ShouldBe(0);
+            (await stream.ReadAsync(new byte[10], 0, 10, guard.GuardedToken)).ShouldBe(0);
+        }
+
+        [Fact]
         public void Dispose_Does_Not_Dispose_The_Backing_Stream()
         {
             var backing = new MemoryStream(new byte[1]);
@@ -37,21 +52,6 @@ namespace tusdotnet.test.Tests.ModelTests
             new ClientDisconnectGuardedReadOnlyStream(backing, guard).Dispose();
 
             backing.CanRead.ShouldBeTrue();
-        }
-
-        private sealed class ThrowingStream : ReadOnlyStream
-        {
-            private readonly Exception _exception;
-
-            internal ThrowingStream(Exception exception)
-                : base(Stream.Null) => _exception = exception;
-
-            public override Task<int> ReadAsync(
-                byte[] buffer,
-                int offset,
-                int count,
-                CancellationToken cancellationToken
-            ) => throw _exception;
         }
     }
 }

@@ -13,6 +13,7 @@ using tusdotnet.Helpers;
 using tusdotnet.Models;
 using tusdotnet.Models.PipeReaders;
 using tusdotnet.test.Data;
+using tusdotnet.test.Helpers.PipeReaders;
 using Xunit;
 
 namespace tusdotnet.test.Tests.ModelTests
@@ -426,120 +427,40 @@ namespace tusdotnet.test.Tests.ModelTests
             guardedReader.Complete();
         }
 
-        private sealed class EmptySequenceThenThrowingPipeReader : PipeReader
+        [Fact]
+        public async Task ReadAsync_Keeps_Returning_Unconsumed_Buffer_On_Subsequent_Reads_After_Disconnect()
         {
-            private readonly ReadOnlySequence<byte> _firstBuffer;
-            private int _readCount;
+            var pipe = new Pipe();
+            var (guardedReader, cts) = CreateGuardedReader(pipe.Reader);
 
-            internal EmptySequenceThenThrowingPipeReader(ReadOnlySequence<byte> firstBuffer) =>
-                _firstBuffer = firstBuffer;
+            var originalData = Encoding.UTF8.GetBytes("ABCDEF");
+            await pipe.Writer.WriteAsync(originalData);
 
-            public override ValueTask<ReadResult> ReadAsync(
-                CancellationToken cancellationToken = default
-            )
-            {
-                if (_readCount++ == 0)
-                {
-                    return new ValueTask<ReadResult>(
-                        new ReadResult(_firstBuffer, isCanceled: false, isCompleted: false)
-                    );
-                }
+            var first = await guardedReader.ReadAsync(cts.Token);
+            guardedReader.AdvanceTo(first.Buffer.Start, first.Buffer.End);
 
-                return new ValueTask<ReadResult>(
-                    Task.FromException<ReadResult>(new IOException("Connection reset by peer"))
-                );
-            }
+            cts.Cancel();
+            await pipe.Writer.CompleteAsync(new IOException("Connection reset by peer"));
 
-            public override bool TryRead(out ReadResult result)
-            {
-                if (_readCount++ == 0)
-                {
-                    result = new ReadResult(_firstBuffer, isCanceled: false, isCompleted: false);
-                    return true;
-                }
+            var second = await guardedReader.ReadAsync(cts.Token);
+            second.IsCanceled.ShouldBeTrue();
+            second.Buffer.ToArray().ShouldBe(originalData);
 
-                throw new IOException("Connection reset by peer");
-            }
+            // Reading again without consuming still hands out the same data, so a store that
+            // retries the read after a disconnect cannot lose the buffered bytes.
+            var third = await guardedReader.ReadAsync(cts.Token);
+            third.IsCanceled.ShouldBeTrue();
+            third.Buffer.ToArray().ShouldBe(originalData);
 
-            public override void AdvanceTo(SequencePosition consumed) { }
+            // Once the caller consumes the data, later reads return a canonical empty result.
+            guardedReader.AdvanceTo(third.Buffer.End);
 
-            public override void AdvanceTo(SequencePosition consumed, SequencePosition examined) { }
+            var fourth = await guardedReader.ReadAsync(cts.Token);
+            fourth.IsCanceled.ShouldBeTrue();
+            fourth.Buffer.IsEmpty.ShouldBeTrue();
+            fourth.Buffer.ToArray().ShouldBeEmpty();
 
-            public override void CancelPendingRead() { }
-
-            public override void Complete(Exception exception = null) { }
-        }
-
-        /// <summary>
-        /// A pipe reader that throws a configurable exception from ReadAsync, TryRead and/or
-        /// Complete. It is used instead of NSubstitute as ValueTask-returning members are awkward
-        /// to fake and because a real class makes the intent of each test explicit.
-        /// </summary>
-        private sealed class ThrowingPipeReader : PipeReader
-        {
-            private readonly Exception _readException;
-            private readonly Exception _tryReadException;
-            private readonly Exception _completeException;
-
-            internal ThrowingPipeReader(
-                Exception readException = null,
-                Exception tryReadException = null,
-                Exception completeException = null
-            )
-            {
-                _readException = readException;
-                _tryReadException = tryReadException;
-                _completeException = completeException;
-            }
-
-            public override ValueTask<ReadResult> ReadAsync(
-                CancellationToken cancellationToken = default
-            )
-            {
-                if (_readException != null)
-                {
-                    return new ValueTask<ReadResult>(
-                        Task.FromException<ReadResult>(_readException)
-                    );
-                }
-
-                return new ValueTask<ReadResult>(
-                    new ReadResult(
-                        ReadOnlySequence<byte>.Empty,
-                        isCanceled: false,
-                        isCompleted: true
-                    )
-                );
-            }
-
-            public override bool TryRead(out ReadResult result)
-            {
-                if (_tryReadException != null)
-                {
-                    throw _tryReadException;
-                }
-
-                result = new ReadResult(
-                    ReadOnlySequence<byte>.Empty,
-                    isCanceled: false,
-                    isCompleted: true
-                );
-                return true;
-            }
-
-            public override void AdvanceTo(SequencePosition consumed) { }
-
-            public override void AdvanceTo(SequencePosition consumed, SequencePosition examined) { }
-
-            public override void CancelPendingRead() { }
-
-            public override void Complete(Exception exception = null)
-            {
-                if (_completeException != null)
-                {
-                    throw _completeException;
-                }
-            }
+            guardedReader.Complete();
         }
 
         /// <summary>

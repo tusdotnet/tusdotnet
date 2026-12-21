@@ -16,6 +16,7 @@ using tusdotnet.Models.Configuration;
 using tusdotnet.test.Data;
 using tusdotnet.test.Extensions;
 using tusdotnet.test.Helpers;
+using tusdotnet.test.Helpers.Streams;
 using Xunit;
 #if netfull
 using Owin;
