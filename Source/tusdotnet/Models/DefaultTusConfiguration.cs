@@ -55,6 +55,7 @@ namespace tusdotnet.Models
         /// Set to null to allow any size. The size might still be restricted by the web server or operating system.
         /// This property will be overridden by <see cref="MaxAllowedUploadSizeInBytesLong" /> if that is also set.
         /// </summary>
+        /// <remarks>Evaluated on each request and not persisted with the file.</remarks>
         public virtual int? MaxAllowedUploadSizeInBytes { get; set; }
 
         /// <summary>
@@ -62,6 +63,7 @@ namespace tusdotnet.Models
         /// Set to null to allow any size. The size might still be restricted by the web server or operating system.
         /// This property will take precedence over <see cref="MaxAllowedUploadSizeInBytes" />.
         /// </summary>
+        /// <remarks>Evaluated on each request and not persisted with the file.</remarks>
         public virtual long? MaxAllowedUploadSizeInBytesLong { get; set; }
 
 #if pipelines

@@ -34,7 +34,8 @@ namespace tusdotnet.Interfaces
         Task<bool> FileExistAsync(string fileId, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Returns the upload length specified when the file was created or null if Defer-Upload-Length was used.
+        /// Returns the current upload length of the file, or null if the upload was created with
+        /// Upload-Defer-Length and the length has not been set yet (see <see cref="ITusCreationDeferLengthStore"/>).
         /// </summary>
         /// <param name="fileId">The id of the file to check</param>
         /// <param name="cancellationToken">Cancellation token to use when cancelling</param>
