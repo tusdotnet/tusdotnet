@@ -54,6 +54,11 @@ namespace tusdotnet.Adapters
 
         private CancellationToken _fileLockLostToken;
 
+        /// <summary>
+        /// <c>true</c> if the current request completed an upload.
+        /// </summary>
+        internal bool IsFileComplete { get; set; }
+
         private StoreAdapter _storeAdapter;
         public StoreAdapter StoreAdapter
         {
@@ -82,11 +87,12 @@ namespace tusdotnet.Adapters
         private string _fileId;
 
         /// <summary>
-        /// Value specified in DefaultTusConfiguration.UrlPath or the one determined by endpoint routing to be the equivalent of the UrlPath property.
+        /// Value specified in DefaultTusConfiguration.UrlPath, the one determined by endpoint routing to be the equivalent of the UrlPath property or the UrlPath of the TusEndpointConfiguration when using ITusProtocolHandler.
         /// </summary>
         public string ConfigUrlPath => _configUrlPath;
         private readonly string _configUrlPath;
         private readonly string _requestPathBase;
+        private string _resolvedEndpointUrl;
 
         public IUrlHelper UrlHelper { get; }
 
@@ -147,10 +153,21 @@ namespace tusdotnet.Adapters
 
         public string ResolveEndpointUrlWithoutTrailingSlash()
         {
-            if (string.IsNullOrWhiteSpace(_requestPathBase))
-                return $"{_configUrlPath.TrimEnd('/')}";
+            return _resolvedEndpointUrl ??= ResolveEndpointUrl(
+                _configUrlPath,
+                _requestPathBase
+            );
+        }
 
-            return $"{_requestPathBase.TrimEnd('/')}/{_configUrlPath.Trim('/')}";
+        private static string ResolveEndpointUrl(string configUrlPath, string requestPathBase)
+        {
+            if (string.IsNullOrWhiteSpace(requestPathBase))
+                return configUrlPath.TrimEnd('/');
+
+            var pathBase = requestPathBase.TrimEnd('/');
+            var configPath = configUrlPath.Trim('/');
+
+            return configPath.Length == 0 ? pathBase : $"{pathBase}/{configPath}";
         }
 
         private void SetupClientDisconnectGuard(

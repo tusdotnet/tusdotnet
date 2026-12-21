@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Shared test sources for the tusdotnet integration tests. See README.md in this folder.
+
+    This project does not compile or run any tests by itself. The test files are linked into
+    tusdotnet.tests.usetus, tusdotnet.tests.maptus, tusdotnet.tests.protocolhandler.controller
+    and tusdotnet.tests.protocolhandler.minimalapi through MSBuild so that the same HTTP test
+    suite is run against every integration without duplicating any test code.
+
+    The files are included as None items so that they are visible in Solution Explorer under
+    this project without being compiled here.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>tusdotnet.tests.shared</AssemblyName>
+    <IsTestProject>false</IsTestProject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="**\*.cs" Exclude="bin\**;obj\**" />
+  </ItemGroup>
+</Project>

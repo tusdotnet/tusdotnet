@@ -1,24 +1,19 @@
-
 function setVersionInfo() {
 	$assemblyVersion = git describe --abbrev=0 --tags
 	$assemblyInformationalVersion = git describe --tags --long
-	(Get-Content tusdotnet\Properties\AssemblyInfo.cs) -replace `
-		'(\[assembly: AssemblyInformationalVersion\(")([\w\W]*)("\)])', `
-		"[assembly: AssemblyInformationalVersion(""$assemblyVersion, $assemblyInformationalVersion"")]" `
-	| Out-File tusdotnet\Properties\AssemblyInfo.cs
-	(Get-Content tusdotnet\Properties\AssemblyInfo.cs) -replace `
-		'(\[assembly: AssemblyVersion\(")([\w\W]*)("\)])', "[assembly: AssemblyVersion(""$assemblyVersion"")]" `
-	| Out-File tusdotnet\Properties\AssemblyInfo.cs
-	(Get-Content tusdotnet\Properties\AssemblyInfo.cs) -replace `
-		'(\[assembly: AssemblyFileVersion\(")([\w\W]*)("\)])', "[assembly: AssemblyFileVersion(""$assemblyVersion"")]" `
-	| Out-File tusdotnet\Properties\AssemblyInfo.cs
+	$file = '.\tusdotnet\Properties\AssemblyInfo.cs'
+	$content = Get-Content $file -Raw
+	$content = $content -replace '\[assembly: AssemblyInformationalVersion\("[^"]*"\)\]', "[assembly: AssemblyInformationalVersion(""$assemblyVersion, $assemblyInformationalVersion"")]"
+	$content = $content -replace '\[assembly: AssemblyVersion\("[^"]*"\)\]', "[assembly: AssemblyVersion(""$assemblyVersion"")]"
+	$content = $content -replace '\[assembly: AssemblyFileVersion\("[^"]*"\)\]', "[assembly: AssemblyFileVersion(""$assemblyVersion"")]"
+	Set-Content $file $content -Encoding utf8 -NoNewline
 }
 
 function removeInternalVisibleTo() {
-	$replaceTest = '[assembly: InternalsVisibleTo("tusdotnet.test")]';
-	$replaceBenchmark = '[assembly: InternalsVisibleTo("tusdotnet.benchmark")]';
+	# Remove all InternalsVisibleTo attributes regardless of the friend assembly name.
 	$file = '.\tusdotnet\Properties\AssemblyInfo.cs'
-	(Get-Content $file).replace($replaceTest, '').replace($replaceBenchmark, '') | Set-Content $file
+	$content = Get-Content $file | Where-Object { $_ -notmatch '^\s*\[assembly:\s*InternalsVisibleTo\(' }
+	Set-Content $file $content -Encoding utf8
 }
 
 function verifyNuget() {
@@ -65,7 +60,7 @@ verifyCode
 Write-Host Setting version info...
 setVersionInfo
 Write-Host Version info set
-Write-Host Removing InternalsVisibleTo attribute...
+Write-Host Removing InternalsVisibleTo attributes...
 removeInternalVisibleTo
 Write-Host Creating package...
 createPackage

@@ -50,7 +50,14 @@ app.MapTus("/files", async httpContext => new()
 
 Depending on your infrastructure you might also need to [configure Kestrel](https://github.com/tusdotnet/tusdotnet/wiki/Configure-Kestrel), [IIS](https://github.com/tusdotnet/tusdotnet/wiki/Configure-IIS) or [other reverse proxies](https://github.com/tusdotnet/tusdotnet/wiki/Configure-other-reverse-proxies).
 
-More options, events and [middleware usage](https://github.com/tusdotnet/tusdotnet/wiki/Configure-tusdotnet#endpoint-routing-or-middleware) are available on the [wiki](https://github.com/tusdotnet/tusdotnet/wiki/Configure-tusdotnet).
+## Using tusdotnet from your own endpoints
+
+Instead of `MapTus` or `UseTus`, tus requests can be handled directly from your own MVC controller
+or minimal API endpoint using `ITusProtocolHandler` (.NET Core 3.1 and later). See
+[Using tusdotnet from your own endpoints](https://github.com/tusdotnet/tusdotnet/wiki/Configure-tusdotnet#using-tusdotnet-from-your-own-endpoints)
+for examples and more details.
+
+More options, events and [middleware usage](https://github.com/tusdotnet/tusdotnet/wiki/Configure-tusdotnet) are available on the [wiki](https://github.com/tusdotnet/tusdotnet/wiki).
 
 ## Storage
 

@@ -2,7 +2,7 @@
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using tusdotnet.Adapters;
-using tusdotnet.Extensions;
+using tusdotnet.Extensions.Internal;
 using tusdotnet.ExternalMiddleware.Core;
 using tusdotnet.Models;
 
@@ -55,55 +55,29 @@ namespace tusdotnet
                 return;
             }
 
-            var request = DotnetCoreAdapterFactory.CreateRequestAdapter(httpContext, requestUri);
-
             // Note: When using the middleware one must prefix the UrlPath with the base path so no need to provide it here.
             // This is done for backwards compatibility.
-            var contextAdapter = new ContextAdapter(
+            var tusContext = await TusRequestRunner.RunAsync(
+                httpContext,
+                config,
                 config.UrlPath,
                 requestPathBase: null,
                 MiddlewareUrlHelper.Instance,
-                request,
-                config,
-                httpContext
+                requestUri
             );
 
-            var handled = await TusV1EventRunner.Invoke(contextAdapter);
-
-            if (handled == ResultType.ContinueExecution)
+            if (tusContext is null)
             {
                 await _next(httpContext);
+                return;
             }
-            else
-            {
-                await RespondToClient(contextAdapter.Response, httpContext);
-            }
+
+            await TusResponseWriter.WriteAsync(tusContext, httpContext);
         }
 
         private static bool RequestIsForTusEndpoint(Uri requestUri, string urlPath)
         {
             return requestUri.LocalPath.StartsWith(urlPath, StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static async Task RespondToClient(ResponseAdapter response, HttpContext context)
-        {
-            if (context.RequestAborted.IsCancellationRequested)
-            {
-                context.Abort();
-                return;
-            }
-
-            context.Response.StatusCode = (int)response.Status;
-            foreach (var item in response.Headers)
-            {
-                context.Response.Headers[item.Key] = item.Value;
-            }
-
-            if (string.IsNullOrWhiteSpace(response.Message))
-                return;
-
-            context.Response.ContentType = "text/plain";
-            await response.WriteMessageToStream(context.Response.Body);
         }
     }
 }
