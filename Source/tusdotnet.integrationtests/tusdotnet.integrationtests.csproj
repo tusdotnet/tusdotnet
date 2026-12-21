@@ -7,8 +7,8 @@
     <IsTestProject>true</IsTestProject>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <!-- Integration tests spawn a real Kestrel + raw TCP sockets and are run explicitly,
-         not as part of the fast unit test pass. -->
+    <!-- Integration tests spawn a real Kestrel + raw TCP sockets and are run by run-tests.ps1,
+         not as part of the fast unit test pass in Visual Studio. -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 

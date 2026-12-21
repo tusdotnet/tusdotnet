@@ -35,7 +35,8 @@ and target framework.
 ## Running the full matrix
 
 `Source/run-tests.ps1` sets `IncludeSharedTests=true` (environment variable) so every integration
-project compiles and runs the shared suite for all of its target frameworks.
+project compiles and runs the shared suite for all of its target frameworks. It also runs
+`tusdotnet.integrationtests` for all of its target frameworks.
 
 ## Test infrastructure per integration
 

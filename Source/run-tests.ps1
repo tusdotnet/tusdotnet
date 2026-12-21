@@ -314,6 +314,10 @@ $testProjects = @(
     @{
         Project = "tusdotnet.tests.protocolhandler.minimalapi"
         Runtimes = "net6.0", "net8.0", "net10.0"
+    },
+    @{
+        Project = "tusdotnet.integrationtests"
+        Runtimes = "net6.0", "net8.0", "net10.0"
     }
 );
 
