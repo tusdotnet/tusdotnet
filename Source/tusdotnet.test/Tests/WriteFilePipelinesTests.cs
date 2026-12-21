@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using System.Net.Http;
 using tusdotnet.test.Helpers;
+using tusdotnet.test.Helpers.Streams;
 using System.Diagnostics;
 
 namespace tusdotnet.test.Tests

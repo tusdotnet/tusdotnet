@@ -16,7 +16,7 @@ using tusdotnet.Models;
 using tusdotnet.Models.Concatenation;
 using tusdotnet.Models.Streams;
 using tusdotnet.Stores;
-using tusdotnet.test.Helpers;
+using tusdotnet.test.Helpers.Streams;
 using Xunit;
 #if pipelines
 using System.IO.Pipelines;

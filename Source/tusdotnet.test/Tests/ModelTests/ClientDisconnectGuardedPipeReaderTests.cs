@@ -3,13 +3,17 @@
 using Shouldly;
 using System;
 using System.Buffers;
+using System.IO;
 using System.IO.Pipelines;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using tusdotnet.Helpers;
+using tusdotnet.Models;
 using tusdotnet.Models.PipeReaders;
+using tusdotnet.test.Data;
+using tusdotnet.test.Helpers.PipeReaders;
 using Xunit;
 
 namespace tusdotnet.test.Tests.ModelTests
@@ -39,6 +43,16 @@ namespace tusdotnet.test.Tests.ModelTests
             var guard = new ClientDisconnectGuardWithTimeout(TimeSpan.FromSeconds(60), cts.Token);
             var guardedReader = new ClientDisconnectGuardedPipeReader(backingReader, guard);
             return (guardedReader, cts);
+        }
+
+        private static ReadOnlySequence<byte> CreateEmptyStaleSequence(string value, int offset)
+        {
+            var data = Encoding.UTF8.GetBytes(value);
+            var segment = new RecyclableSegment(data);
+            var full = new ReadOnlySequence<byte>(segment, 0, segment, data.Length);
+            var empty = full.Slice(offset, 0);
+            segment.Recycle();
+            return empty;
         }
 
         [Fact]
@@ -92,6 +106,66 @@ namespace tusdotnet.test.Tests.ModelTests
             // Assert — only the 5 unconsumed bytes should be returned
             fallbackResult.IsCanceled.ShouldBeTrue();
             fallbackResult.Buffer.ToArray().ShouldBe(Encoding.UTF8.GetBytes("DEFGH"));
+        }
+
+        [Fact]
+        public async Task ReadAsync_Returns_Canonical_Empty_When_Everything_Was_Consumed()
+        {
+            var pipe = new Pipe();
+            var (guardedReader, cts) = CreateGuardedReader(pipe.Reader);
+            await pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes("ABCDEF"));
+
+            var first = await guardedReader.ReadAsync(cts.Token);
+            guardedReader.AdvanceTo(first.Buffer.End);
+
+            cts.Cancel();
+            await pipe.Writer.CompleteAsync(new IOException("Connection reset by peer"));
+
+            var fallback = await guardedReader.ReadAsync(cts.Token);
+            fallback.IsCanceled.ShouldBeTrue();
+            fallback.Buffer.IsEmpty.ShouldBeTrue();
+            fallback.Buffer.ToArray().ShouldBeEmpty();
+
+            // The store's catch path calls AdvanceTo(default). With a canonical empty buffer
+            // this must not fail on stale positions.
+            guardedReader.AdvanceTo(default);
+            guardedReader.Complete();
+        }
+
+        [Fact]
+        public async Task ReadAsync_Normalizes_An_Empty_Backing_Sequence()
+        {
+            var emptyButStale = CreateEmptyStaleSequence("ABCDEF", offset: 3);
+            var pipeReader = new EmptySequenceThenThrowingPipeReader(emptyButStale);
+            var (guardedReader, cts) = CreateGuardedReader(pipeReader);
+
+            var first = await guardedReader.ReadAsync(cts.Token);
+            first.Buffer.IsEmpty.ShouldBeTrue();
+
+            cts.Cancel();
+            var fallback = await guardedReader.ReadAsync(cts.Token);
+            fallback.IsCanceled.ShouldBeTrue();
+            fallback.Buffer.IsEmpty.ShouldBeTrue();
+            fallback.Buffer.ToArray().ShouldBeEmpty();
+            guardedReader.Complete();
+        }
+
+        [Fact]
+        public void TryRead_Normalizes_An_Empty_Backing_Sequence()
+        {
+            var emptyButStale = CreateEmptyStaleSequence("ABCDEF", offset: 3);
+            var pipeReader = new EmptySequenceThenThrowingPipeReader(emptyButStale);
+            var (guardedReader, cts) = CreateGuardedReader(pipeReader);
+
+            guardedReader.TryRead(out var first).ShouldBeTrue();
+            first.Buffer.IsEmpty.ShouldBeTrue();
+
+            cts.Cancel();
+            guardedReader.TryRead(out var fallback).ShouldBeTrue();
+            fallback.IsCanceled.ShouldBeTrue();
+            fallback.Buffer.IsEmpty.ShouldBeTrue();
+            fallback.Buffer.ToArray().ShouldBeEmpty();
+            guardedReader.Complete();
         }
 
         [Fact]
@@ -208,12 +282,12 @@ namespace tusdotnet.test.Tests.ModelTests
         public async Task TryRead_Returns_False_When_No_Data_And_Not_Disconnected()
         {
             var pipe = new Pipe();
-            var (guardedReader, cts) = CreateGuardedReader(pipe.Reader);
+            var (guardedReader, _) = CreateGuardedReader(pipe.Reader);
 
             var hasData = guardedReader.TryRead(out var result);
 
             hasData.ShouldBeFalse();
-            result.ShouldBe(default(ReadResult));
+            result.ShouldBe(default);
 
             await pipe.Writer.CompleteAsync();
             await guardedReader.CompleteAsync();
@@ -297,10 +371,96 @@ namespace tusdotnet.test.Tests.ModelTests
             fallbackResult.IsCanceled.ShouldBeTrue();
             fallbackResult.Buffer.IsEmpty.ShouldBeFalse();
 
-            var exception = await Record.ExceptionAsync(async () =>
-                await guardedReader.CompleteAsync()
+            await guardedReader.CompleteAsync();
+        }
+
+        [Theory]
+        [InlineData(ClientDisconnectKind.IOException)]
+        [InlineData(ClientDisconnectKind.DerivedIOException)]
+        public async Task ReadAsync_Treats_Transport_Errors_As_Disconnect_Without_A_Cancelled_Token(
+            ClientDisconnectKind kind
+        )
+        {
+            var (guardedReader, cts) = CreateGuardedReader(
+                new ThrowingPipeReader(
+                    readException: ClientDisconnectTestHelpers.CreateException(kind)
+                )
             );
-            exception.ShouldBeNull();
+
+            var result = await guardedReader.ReadAsync(cts.Token);
+
+            result.IsCanceled.ShouldBeTrue();
+        }
+
+        [Theory]
+        [InlineData(ClientDisconnectKind.IOException)]
+        [InlineData(ClientDisconnectKind.DerivedIOException)]
+        public void TryRead_Treats_Transport_Errors_As_Disconnect_Without_A_Cancelled_Token(
+            ClientDisconnectKind kind
+        )
+        {
+            var backingReader = new ThrowingPipeReader(
+                tryReadException: ClientDisconnectTestHelpers.CreateException(kind)
+            );
+            var (guardedReader, _) = CreateGuardedReader(backingReader);
+
+            guardedReader.TryRead(out ReadResult result).ShouldBeTrue();
+
+            result.IsCanceled.ShouldBeTrue();
+        }
+
+        [Theory]
+        [InlineData(ClientDisconnectKind.IOException)]
+        [InlineData(ClientDisconnectKind.DerivedIOException)]
+        public void Complete_Does_Not_Throw_When_The_Backing_Reader_Throws_A_Transport_Exception(
+            ClientDisconnectKind kind
+        )
+        {
+            // This is teardown: the body is finished and the client is already gone. There is no
+            // data to rescue and nobody to report to, so the exception must not become an
+            // application error nor bubble out of the store's AppendDataAsync.
+            var backingReader = new ThrowingPipeReader(
+                completeException: ClientDisconnectTestHelpers.CreateException(kind)
+            );
+            var (guardedReader, _) = CreateGuardedReader(backingReader);
+
+            guardedReader.Complete();
+        }
+
+        [Fact]
+        public async Task ReadAsync_Keeps_Returning_Unconsumed_Buffer_On_Subsequent_Reads_After_Disconnect()
+        {
+            var pipe = new Pipe();
+            var (guardedReader, cts) = CreateGuardedReader(pipe.Reader);
+
+            var originalData = Encoding.UTF8.GetBytes("ABCDEF");
+            await pipe.Writer.WriteAsync(originalData);
+
+            var first = await guardedReader.ReadAsync(cts.Token);
+            guardedReader.AdvanceTo(first.Buffer.Start, first.Buffer.End);
+
+            cts.Cancel();
+            await pipe.Writer.CompleteAsync(new IOException("Connection reset by peer"));
+
+            var second = await guardedReader.ReadAsync(cts.Token);
+            second.IsCanceled.ShouldBeTrue();
+            second.Buffer.ToArray().ShouldBe(originalData);
+
+            // Reading again without consuming still hands out the same data, so a store that
+            // retries the read after a disconnect cannot lose the buffered bytes.
+            var third = await guardedReader.ReadAsync(cts.Token);
+            third.IsCanceled.ShouldBeTrue();
+            third.Buffer.ToArray().ShouldBe(originalData);
+
+            // Once the caller consumes the data, later reads return a canonical empty result.
+            guardedReader.AdvanceTo(third.Buffer.End);
+
+            var fourth = await guardedReader.ReadAsync(cts.Token);
+            fourth.IsCanceled.ShouldBeTrue();
+            fourth.Buffer.IsEmpty.ShouldBeTrue();
+            fourth.Buffer.ToArray().ShouldBeEmpty();
+
+            guardedReader.Complete();
         }
 
         /// <summary>
@@ -339,6 +499,13 @@ namespace tusdotnet.test.Tests.ModelTests
                     _inner.Dispose();
                 }
             }
+        }
+
+        private sealed class RecyclableSegment : ReadOnlySequenceSegment<byte>
+        {
+            internal RecyclableSegment(byte[] data) => Memory = data;
+
+            internal void Recycle() => Memory = ReadOnlyMemory<byte>.Empty;
         }
     }
 }
